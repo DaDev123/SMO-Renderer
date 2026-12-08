@@ -63,7 +63,10 @@ select{width:100%;background:#232733;border:1px solid var(--line);border-radius:
 #shotPanel input{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
 #shotPanel input.fov{width:140px}
 #shotSize{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
-#shotSave{background:var(--accent);border-color:var(--accent);color:#fff}
+#shotSave,#recGo{background:var(--accent);border-color:var(--accent);color:#fff}
+#shotPanel .rec{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding-top:8px;border-top:1px solid var(--line)}
+#recMsg{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;min-width:8em}
+.stage.recording #c{opacity:.2}
 .stage.shooting{position:fixed;inset:0;height:100vh;height:100dvh;z-index:20;background:var(--bg)}
 .stage.shooting.clear{background:repeating-conic-gradient(#3a3f4b 0 25%,#2a2e37 0 50%) 0 0/24px 24px}
 .stage.shooting .hud,.stage.shooting .stats,.stage.shooting .hint,.stage.shooting #shotOpen{display:none}
@@ -101,6 +104,45 @@ input[type="search"]::placeholder{color:var(--mute)}
 #alist:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 .note{color:var(--mute);font-size:12px;margin:6px 0 4px}
 @media (max-width:760px){.player .clock{order:5}.stats,.hint{bottom:120px}}
+
+/* Outfit picker: thumbnail grids (the hidden <select>s stay the source of truth) */
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:268px;overflow-y:auto;padding:2px;margin:0 0 6px}
+.pick.off{opacity:.5;pointer-events:none}
+.pick button{display:flex;flex-direction:column;align-items:center;gap:2px;background:#232733;border:1px solid var(--line);border-radius:8px;padding:4px 2px 3px;cursor:pointer;min-width:0;color:var(--mute);font-size:10px;line-height:1.15}
+.pick button:hover{border-color:var(--accent2);color:var(--text)}
+.pick button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;color:var(--text);background:#2b2230}
+.pick img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+.pick span{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .none{justify-content:center;aspect-ratio:1;font-size:11px;white-space:normal}
+.lh2{font:700 11px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:10px 0 4px}
+
+/* Cleaner rail: tabs + panes */
+.rail{padding:0;gap:0}
+.tabs{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-radius:6px;padding:7px 2px;cursor:pointer;color:var(--mute);font:600 12px var(--display);letter-spacing:.04em;text-transform:uppercase}
+.tabs button:hover{color:var(--text);background:#232733}
+.tabs button[aria-selected="true"]{background:#232733;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+.pane{padding:14px 16px 24px;display:flex;flex-direction:column;gap:16px}
+.pane[hidden]{display:none}
+.pane section+section{border-top:1px solid var(--line);padding-top:16px}
+.pane .pick{max-height:none;overflow:visible}
+.pane [data-pane] .pick{margin:0}
+.seg4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.seg4 .btn{padding:7px 2px}
+.toggles{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.chk{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:13px}
+.chk input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+details.adv{margin-top:8px}
+details.adv>summary{cursor:pointer;color:var(--mute);font-size:12px;padding:5px 0;list-style-position:inside}
+details.adv>summary:hover{color:var(--text)}
+details.adv select{margin-top:6px}
+.pick[hidden]{display:none}
+.subseg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.subseg button{background:#232733;border:1px solid var(--line);border-radius:6px;padding:7px;cursor:pointer}
+.subseg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.cur{margin:0 0 8px;color:var(--mute);font-size:12px;min-height:1.4em}
+.hud p:not(.clipname){display:none}
+.hint{font-size:11px}
 </style>
 <div class="app">
   <div class="stage">
@@ -117,10 +159,18 @@ input[type="search"]::placeholder{color:var(--mute)}
       <label><input type="checkbox" id="shotClear"> Transparent</label>
       <label>FOV <input type="range" id="shotFov" class="fov" min="10" max="160" step="1" value="32"> <output id="shotFovOut">32°</output></label>
       <span id="shotSize"></span>
+      <div class="rec" role="group" aria-label="Record animation">
+        <span>Animation</span>
+        <select id="recFmt" aria-label="Format"><option value="mp4">MP4</option><option value="gif">GIF</option></select>
+        <select id="recFps" aria-label="Frame rate"></select>
+        <select id="recQ" aria-label="MP4 quality and size" title="Bitrate of the MP4: lower is a smaller file"><option value="0.45">Max quality</option><option value="0.2">High</option><option value="0.1" selected>Balanced</option><option value="0.05">Small file</option></select>
+        <button class="btn" id="recGo" title="Renders every frame of the playing clip in the framed area, at the chosen speed">Record</button>
+        <span id="recMsg" role="status" aria-live="polite"></span>
+      </div>
       <button class="btn" id="shotSave">Save</button><button class="btn" id="shotClose">Close</button>
     </div>
     <div class="stats" id="stats"></div>
-    <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan · Space to play/pause</div>
+    <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan</div>
     <div class="player" role="group" aria-label="Animation playback">
       <button id="stepb" aria-label="Previous frame" title="Previous frame (Left arrow)"></button>
       <button id="pp" aria-label="Play" title="Play (Space)"></button>
@@ -132,63 +182,103 @@ input[type="search"]::placeholder{color:var(--mute)}
     <div id="big" role="dialog" aria-label="Texture preview"><img id="bigimg" alt=""><span id="bigcap"></span><span>Click anywhere to close</span></div>
   </div>
   <aside class="rail">
-    <section><h2>Animation</h2>
-      <input type="search" id="afilter" placeholder="Filter animations (try Run, Jump, Wait)" aria-label="Filter animations" autocomplete="off">
-      <select id="alist" size="9" aria-label="Animation clips"><option value="">T-pose (bind pose)</option></select>
-      <p class="note" id="acount">Unpacking animations…</p>
-      <div class="row"><label for="aloop">Loop</label><input type="checkbox" id="aloop" checked></div>
-      <div class="row"><label for="aroot">Follow root motion</label><input type="checkbox" id="aroot"></div>
-      <div class="row"><label for="ahand">Finger animation</label><input type="checkbox" id="ahand" checked></div>
-      <div class="row"><label for="aface">Face animation</label><input type="checkbox" id="aface" checked></div>
-      <select id="afsel" aria-label="Face clip"><option value="">Face clip: automatic (matches the animation)</option></select>
-      <p class="note" id="afnote"></p>
-      <div class="row"><label for="aeye">Eye animation (eyelids and pupils)</label><input type="checkbox" id="aeye" checked></div>
-      <div class="row"><label for="aelid">Show eyelids when the clip moves them</label><input type="checkbox" id="aelid" checked></div>
-      <select id="aesel" aria-label="Eye clip"><option value="">Eye clip: automatic (matches the animation)</option></select>
-      <p class="note" id="aenote"></p>
-    </section>
-    <section><h2>View</h2>
-      <div class="seg" id="modes">
-        <button data-m="pbr" aria-pressed="true">Shaded</button>
-        <button data-m="albedo" aria-pressed="false">Albedo</button>
-        <button data-m="normal" aria-pressed="false">Normals</button>
-        <button data-m="uv" aria-pressed="false">UV map</button>
-        <button data-m="weights" aria-pressed="false">Bone weights</button>
-      </div>
-      <div id="bonepick" style="margin-top:8px;display:none"><select id="bone" aria-label="Bone"></select></div>
-    </section>
-    <section><h2>Outfit</h2>
-      <select id="oflist" aria-label="Outfit (body)" disabled><option value="">No outfit</option></select>
-      <select id="capsel" aria-label="Cap" disabled style="margin-top:6px"><option value="">Cap: from the outfit</option></select>
-      <details style="margin:8px 0"><summary class="note" style="cursor:pointer">Load .szs files from this device</summary>
-      <input type="file" id="offile" accept=".szs" multiple aria-label="Outfit .szs files" style="width:100%">
-      <p class="note">Pick all of an outfit's .szs files at once (models and textures), or drop them on the page.</p></details>
-      <button class="btn" id="ofreset" style="width:100%" disabled>Remove outfit</button>
-      <p class="note" id="ofnote" aria-live="polite"></p>
-    </section>
-    <section><h2>Parts</h2><div id="parts"></div></section>
-    <section><h2>Display</h2>
-      <div class="row"><label for="pup">Painted stand-in pupils on eyeballs</label><input type="checkbox" id="pup"></div>
-      <div class="row"><label for="wire">Wireframe overlay</label><input type="checkbox" id="wire"></div>
-      <div class="row"><label for="skel">Skeleton</label><input type="checkbox" id="skel"></div>
-      <div class="row"><label for="spin">Turntable</label><input type="checkbox" id="spin"></div>
-      <div class="row"><label for="nflip">Flip normal-map green</label><input type="checkbox" id="nflip"></div>
-      <div class="row"><label for="look">Lighting</label><select id="look" style="width:170px"><option value="game">Game screenshot match</option><option value="odyssey">Odyssey (soft, bright)</option><option value="studio">Studio (original)</option></select></div>
-      <div class="row"><label for="exp">Overall brightness</label><input type="range" id="exp" min="0.2" max="2.5" step="0.05" value="1.05"></div>
-      <details id="lcp" open style="margin:6px 0"><summary style="cursor:pointer;font-weight:500">Light controls</summary><div id="lc"></div><button class="btn" id="lreset" style="width:100%;margin-top:10px">Reset lights to preset</button></details>
-      <div class="row"><label for="ns">Normal strength</label><input type="range" id="ns" min="0" max="2" step="0.05" value="1"></div>
-    </section>
-    <section><h2>Background</h2>
-      <div class="sw" id="bgs"></div>
-    </section>
-    <section><h2>Camera</h2>
-      <div class="seg"><button class="btn" data-v="front">Front</button><button class="btn" data-v="side">Side</button><button class="btn" data-v="back">Back</button><button class="btn" data-v="top">Top</button><button class="btn" data-v="front" data-c="1" style="grid-column:span 2">Close-up on face</button></div>
-      <div class="row"><label for="fov">Field of view <output id="fovOut">32°</output></label><input type="range" id="fov" class="fov" min="10" max="160" step="1" value="32"></div>
-    </section>
-    <section><h2>Textures</h2>
-      <div class="tex" id="texs"></div>
-      <p id="miss" style="color:var(--mute);font-size:12px;margin:10px 0 0"></p>
-    </section>
+    <nav class="tabs" role="tablist" aria-label="Panels">
+      <button role="tab" data-tab="outfit" aria-selected="true">Outfit</button>
+      <button role="tab" data-tab="anim" aria-selected="false">Animation</button>
+      <button role="tab" data-tab="scene" aria-selected="false">Scene</button>
+      <button role="tab" data-tab="inspect" aria-selected="false">Inspect</button>
+    </nav>
+
+    <div class="pane" data-pane="outfit">
+      <section>
+        <select id="oflist" aria-label="Outfit (body)" disabled hidden><option value="">No outfit</option></select>
+        <select id="capsel" aria-label="Cap" disabled hidden><option value="">Cap: from the outfit</option></select>
+        <div class="subseg" role="tablist" aria-label="Choose">
+          <button data-sub="body" aria-pressed="true">Outfit</button>
+          <button data-sub="cap" aria-pressed="false">Cap</button>
+        </div>
+        <p class="cur" id="pickCur"></p>
+        <div class="pick off" id="pickBody" role="group" aria-label="Outfit"></div>
+        <div class="pick off" id="pickCap" role="group" aria-label="Cap" hidden></div>
+      </section>
+      <section>
+        <button class="btn" id="ofreset" style="width:100%" disabled>Remove outfit</button>
+        <p class="note" id="ofnote" aria-live="polite"></p>
+        <details class="adv"><summary>Load .szs files from this device</summary>
+          <input type="file" id="offile" accept=".szs" multiple aria-label="Outfit .szs files" style="width:100%">
+          <p class="note">Pick all of an outfit's .szs files at once (models and textures), or drop them on the page.</p></details>
+      </section>
+    </div>
+
+    <div class="pane" data-pane="anim" hidden>
+      <section><h2>Animation</h2>
+        <input type="search" id="afilter" placeholder="Filter animations (try Run, Jump, Wait)" aria-label="Filter animations" autocomplete="off">
+        <select id="alist" size="9" aria-label="Animation clips"><option value="">T-pose (bind pose)</option></select>
+        <p class="note" id="acount">Unpacking animations…</p>
+      </section>
+      <section><h2>Playback</h2>
+        <div class="toggles">
+          <label class="chk"><input type="checkbox" id="aloop" checked> Loop</label>
+          <label class="chk"><input type="checkbox" id="aroot"> Root motion</label>
+          <label class="chk"><input type="checkbox" id="ahand" checked> Fingers</label>
+          <label class="chk"><input type="checkbox" id="aface" checked> Face</label>
+          <label class="chk"><input type="checkbox" id="aeye" checked> Eyes</label>
+          <label class="chk" title="Show eyelids when the clip moves them"><input type="checkbox" id="aelid" checked> Eyelids</label>
+        </div>
+        <details class="adv"><summary>Face &amp; eye clips</summary>
+          <select id="afsel" aria-label="Face clip"><option value="">Face clip: automatic (matches the animation)</option></select>
+          <p class="note" id="afnote"></p>
+          <select id="aesel" aria-label="Eye clip"><option value="">Eye clip: automatic (matches the animation)</option></select>
+          <p class="note" id="aenote"></p>
+        </details>
+      </section>
+    </div>
+
+    <div class="pane" data-pane="scene" hidden>
+      <section><h2>Camera</h2>
+        <div class="seg4"><button class="btn" data-v="front">Front</button><button class="btn" data-v="side">Side</button><button class="btn" data-v="back">Back</button><button class="btn" data-v="top">Top</button></div>
+        <button class="btn" data-v="front" data-c="1" style="width:100%;margin-top:6px">Close-up on face</button>
+        <div class="row"><label for="fov">Field of view <output id="fovOut">32°</output></label><input type="range" id="fov" class="fov" min="10" max="160" step="1" value="32"></div>
+      </section>
+      <section><h2>Shading</h2>
+        <div class="seg" id="modes">
+          <button data-m="pbr" aria-pressed="true">Shaded</button>
+          <button data-m="albedo" aria-pressed="false">Albedo</button>
+          <button data-m="normal" aria-pressed="false">Normals</button>
+          <button data-m="uv" aria-pressed="false">UV map</button>
+          <button data-m="weights" aria-pressed="false">Bone weights</button>
+        </div>
+        <div id="bonepick" style="margin-top:8px;display:none"><select id="bone" aria-label="Bone"></select></div>
+      </section>
+      <section><h2>Lighting</h2>
+        <div class="row"><label for="look">Preset</label><select id="look" style="width:170px"><option value="game">Game screenshot match</option><option value="odyssey">Odyssey (soft, bright)</option><option value="studio">Studio (original)</option></select></div>
+        <div class="row"><label for="exp">Brightness</label><input type="range" id="exp" min="0.2" max="2.5" step="0.05" value="1.05"></div>
+        <details id="lcp" class="adv"><summary>Light controls</summary><div id="lc"></div><button class="btn" id="lreset" style="width:100%;margin-top:10px">Reset lights to preset</button></details>
+      </section>
+      <section><h2>Display</h2>
+        <div class="toggles">
+          <label class="chk"><input type="checkbox" id="wire"> Wireframe</label>
+          <label class="chk"><input type="checkbox" id="skel"> Skeleton</label>
+          <label class="chk"><input type="checkbox" id="spin"> Turntable</label>
+        </div>
+        <details class="adv"><summary>Advanced</summary>
+          <div class="row"><label for="pup">Painted stand-in pupils on eyeballs</label><input type="checkbox" id="pup"></div>
+          <div class="row"><label for="nflip">Flip normal-map green</label><input type="checkbox" id="nflip"></div>
+          <div class="row"><label for="ns">Normal strength</label><input type="range" id="ns" min="0" max="2" step="0.05" value="1"></div>
+        </details>
+      </section>
+      <section><h2>Background</h2>
+        <div class="sw" id="bgs"></div>
+      </section>
+    </div>
+
+    <div class="pane" data-pane="inspect" hidden>
+      <section><h2>Parts</h2><div id="parts"></div></section>
+      <section><h2>Textures</h2>
+        <div class="tex" id="texs"></div>
+        <p id="miss" style="color:var(--mute);font-size:12px;margin:10px 0 0"></p>
+      </section>
+    </div>
   </aside>
 </div>
 <script type="application/json" id="data">{"shapes":[{"name":"Mario","part":"Body","mat":"Body/BodyMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Cap","part":"Head","mat":"Head/CapMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"CapHair","part":"Head","mat":"Head/HairMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Hair","part":"Head","mat":"Head/HairMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Eyeball","part":"Face","mat":"Face/EyeMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"face","part":"Face","mat":"Face/FaceMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_brow_l","part":"Face","mat":"Face/HairMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_brow_r","part":"Face","mat":"Face/HairMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_mustache","part":"Face","mat":"Face/HairMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_tongue","part":"Face","mat":"Face/FaceMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_tooth_bottom","part":"Face","mat":"Face/FaceMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"mario_tooth_up","part":"Face","mat":"Face/FaceMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Pupil_left","part":"Eyes","mat":"Eyes/PupilMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Pupil_right","part":"Eyes","mat":"Eyes/PupilMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Eyelid_closed_left","part":"Eyes","mat":"Eyes/LidMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Eyelid_closed_right","part":"Eyes","mat":"Eyes/LidMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Eyelid_open_left","part":"Eyes","mat":"Eyes/LidMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"Eyelid_open_right","part":"Eyes","mat":"Eyes/LidMT","visible":false,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"MarioHandL","part":"HandL","mat":"HandL/HandMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0},{"name":"MarioHandR","part":"HandR","mat":"HandR/HandMT","visible":true,"nv":0,"pos":"","nrm":"","uv":"","joints":"","weights":"","idx":"","ni":0}],"mats":{"Body/BodyMT":{"alb":null,"nrm":null,"orm":null,"sss":null,"missing":[],"color":[0.8,0.8,0.8]},"Head/CapMT":{"missing":[],"color":[0.8,0.8,0.8],"alb":null,"nrm":null,"orm":null},"Head/HairMT":{"missing":[],"color":[0.8,0.8,0.8],"alb":null,"nrm":null,"orm":null},"Face/EyeMT":{"alb":null,"orm":null,"emm":null,"albP":null,"missing":[],"color":[0.8,0.8,0.8]},"Face/FaceMT":{"alb":null,"orm":null,"missing":[],"color":[0.8,0.8,0.8]},"Face/HairMT":{"alb":null,"nrm":null,"orm":null,"missing":[],"color":[0.23,0.11,0.05]},"HandL/HandMT":{"missing":[],"color":[0.93,0.93,0.95]},"HandR/HandMT":{"missing":[],"color":[0.93,0.93,0.95]},"Eyes/PupilMT":{"alb":null,"nrm":null,"orm":null,"emm":null,"missing":[],"color":[0.8,0.8,0.8],"cut":true,"po":true},"Eyes/LidMT":{"alb":null,"orm":null,"sss":null,"missing":[],"color":[0.8,0.8,0.8]}},"bones":["Hip","LegL1","LegL2","FootL","ToeL","LegR1","LegR2","FootR","ToeR","Spine1","Spine2","Head","ShoulderL","ArmL1","ArmL1Sub","ArmL2","ArmL2Sub","HandL","ShoulderR","ArmR1","ArmR1Sub","ArmR2","ArmR2Sub","HandR","Face","BrowCenterL","BrowCenterR","BrowInL","BrowInR","BrowOutL","BrowOutR","CheekBlowUpL","CheekL02","CheekBlowUpR","CheekR02","CheekL","CheekR","EyelidL","EyelidLowerL","EyelidLowerR","EyelidR","LipUpper","Jaw","LipLowerCenter","LipLowerLeft","LipLowerRight","ToothBottom","MouthCornerL","MouthCornerR","ToothUpper","MustacheL01","MustacheL02","MustacheL03","MustacheR01","MustacheR02","MustacheR03","Nose","Tongue01","Tongue02","Tongue03","HandL","IndexFinger1L","IndexFinger2L","IndexFinger3L","LittleFinger1L","LittleFinger2L","LittleFinger3L","MiddleFinger1L","MiddleFinger2L","MiddleFinger3L","ThirdFinger1L","ThirdFinger2L","ThirdFinger3L","Thumb1L","Thumb2L","HandR","IndexFinger1R","IndexFinger2R","IndexFinger3R","LittleFinger1R","LittleFinger2R","LittleFinger3R","MiddleFinger1R","MiddleFinger2R","MiddleFinger3R","ThirdFinger1R","ThirdFinger2R","ThirdFinger3R","Thumb1R","Thumb2R"],"boneParts":["Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Body","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","Face","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandL","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR","HandR"],"skel":[[0.0,56.51270520687103,-3.9905899999999974,11.409999558613428,52.48270449831574,-1.4136468189868117],[11.409999558613428,52.48270449831574,-1.4136468189868117,11.410090352830663,30.665909149190657,-1.4134501134104942],[11.410090352830663,30.665909149190657,-1.4134501134104942,11.410089633341224,14.205910064718019,-1.4134501134104942],[11.410089633341224,14.205910064718019,-1.4134501134104942,11.4100889263956,9.062645916151158,9.616315784153285],[0.0,56.51270520687103,-3.9905899999999974,-11.410000136210744,52.48270549580965,-1.4136478164807178],[-11.410000136210744,52.48270549580965,-1.4136478164807178,-11.409903650669774,30.66591014689946,-1.4136187230334127],[-11.409903650669774,30.66591014689946,-1.4136187230334127,-11.40983694072774,14.205911062561988,-1.413618723026407],[-11.40983694072774,14.205911062561988,-1.413618723026407,-11.409842965039571,9.06264691393314,9.616147174506844],[0.0,60.51270341873169,-3.990591287612915,-5.225299248413139e-07,72.46679544448851,-3.990590056476208],[-5.225299248413139e-07,72.46679544448851,-3.990590056476208,-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336],[-5.225299248413139e-07,72.46679544448851,-3.990590056476208,3.1235690321897494,82.55135502163688,-3.3004441640162794],[3.1235690321897494,82.55135502163688,-3.3004441640162794,17.56961013936747,82.55135502163688,-3.300444795472816],[17.56961013936747,82.55135502163688,-3.300444795472816,22.940310021874787,82.55135502163688,-3.3004450302335733],[17.56961013936747,82.55135502163688,-3.300444795472816,33.266690751550115,82.55135502163692,-3.3004444176058407],[33.266690751550115,82.55135502163692,-3.3004444176058407,39.9080128874773,82.55135502163688,-3.3004457719151885],[33.266690751550115,82.55135502163692,-3.3004444176058407,48.87669136189813,82.55135502163742,-3.3004337789012466],[-5.225299248413139e-07,72.46679544448851,-3.990590056476208,-3.123570898535336,82.55135474856571,-3.3004438909451097],[-3.123570898535336,82.55135474856571,-3.3004438909451097,-17.569612005712997,82.55135348565264,-3.300443259488573],[-17.569612005712997,82.55135348565264,-3.300443259488573,-22.940311888220293,82.55135301613113,-3.300443024727816],[-17.569612005712997,82.55135348565264,-3.300443259488573,-33.266692617895494,82.55135211337026,-3.300441509339172],[-33.266692617895494,82.55135211337026,-3.300441509339172,-39.90801475382275,82.55135153276737,-3.3004422830456757],[-33.266692617895494,82.55135211337026,-3.300441509339172,-48.876693228242466,82.5513507487011,-3.3004295059649285],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,9.818737981061801,126.02630792759915,19.759443549909054],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-9.818743708391303,126.02630706921757,19.759443549909054],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,4.236580144020602,120.26938966005878,21.361892715380424],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-4.2365853680643495,120.26938928968495,21.361892715380428],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,14.658539987728538,121.0313474770714,16.949422884795037],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-14.658545278384715,121.03134619558091,16.949422884795034],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,9.059998735543646,99.04039510630734,11.310001414201572],[9.059998735543646,99.04039510630734,11.310001414201572,14.302081398354941,96.24235906888175,20.609697754697493],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-9.060002103689733,99.04039431425696,11.310001414201567],[-9.060002103689733,99.04039431425696,11.310001414201567,-14.302084521888931,96.24235781855396,20.609697754697486],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,13.410962191633928,102.16175597571608,21.76984709354831],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-13.41100207229819,102.16212387525323,21.76980131719725],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,8.508133166061574,120.6699674654951,19.679155382426362],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,8.281756243025935,107.76378898215005,19.65681595109186],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-8.280001798355883,107.76378825821261,19.65681595109186],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-8.50814223982903,120.67012312427589,19.679203066149014],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.50350010341664e-06,94.90936730565026,23.677031377366422],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.739967712717141e-06,100.92039530380298,-1.9899986934555938],[-1.739967712717141e-06,100.92039530380298,-1.9899986934555938,-4.7305443381881654e-07,89.00480966467347,21.474430028093085],[-1.739967712717141e-06,100.92039530380298,-1.9899986934555938,4.917888988260892,90.05405096037546,21.22931884008949],[-1.739967712717141e-06,100.92039530380298,-1.9899986934555938,-4.920000683064706,90.054049678662,21.229318720392836],[-1.739967712717141e-06,100.92039530380298,-1.9899986934555938,-1.3668868968071577e-06,96.70462496939564,12.488950310422737],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,7.078248823059327,93.8829394513166,21.44833760554778],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-7.080001031997568,93.8832925156396,21.445812125971695],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.764256673445859e-06,100.8747751902745,0.4948162541472181],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,0.9999982337495731,100.92039406841944,26.885020379130427],[0.9999982337495731,100.92039406841944,26.885020379130427,6.336808404321841,101.89972424364629,26.110961501195423],[6.336808404321841,101.89972424364629,26.110961501195423,12.16018833195527,103.6249043947288,24.50563183959809],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.0000017662386274,100.92012409116596,26.885001305632304],[-1.0000017662386274,100.92012409116596,26.885001305632304,-6.336811777338011,101.90012361468067,26.111001498801375],[-6.336811777338011,101.90012361468067,26.111001498801375,-12.160202184395233,103.62512327533356,24.50560172242425],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.984807372098405e-06,105.92039417387484,23.472482069245],[-1.6351163147963799e-06,97.92039537429805,-3.9899988254900336,-1.45518883174268e-06,93.80413429888894,8.520348360915492],[-1.45518883174268e-06,93.80413429888894,8.520348360915492,-1.244584184766335e-06,93.2147070601206,12.748993659857838],[-1.244584184766335e-06,93.2147070601206,12.748993659857838,-1.0217615310264982e-06,91.97724890074261,16.609123438988256],[48.87669136189813,82.55135502163742,-3.3004337789012466,65.08284332418248,87.71064620429433,5.669745553371887],[65.08284332418248,87.71064620429433,5.669745553371887,72.91861488485142,87.71064620429435,5.669745553368323],[72.91861488485142,87.71064620429435,5.669745553368323,77.56104662084385,87.71064620429436,5.669745553366211],[48.87669136189813,82.55135502163742,-3.3004337789012466,65.61474563740683,87.7517998134941,-12.06964100695997],[65.61474563740683,87.7517998134941,-12.06964100695997,70.91366006993246,87.75179981349412,-12.069641006962378],[70.91366006993246,87.75179981349412,-12.069641006962378,75.29220630787802,87.75179981349412,-12.069641006964368],[48.87669136189813,82.55135502163742,-3.3004337789012466,65.50756599568861,89.3500407094102,-0.16433950592890811],[65.50756599568861,89.3500407094102,-0.16433950592890811,73.95430519246595,89.35004070941022,-0.1643395059327486],[73.95430519246595,89.35004070941022,-0.1643395059327486,79.57800581120985,89.35004070941022,-0.16433950593530566],[48.87669136189813,82.55135502163742,-3.3004337789012466,65.55899383687212,88.82382057535052,-6.781414449357786],[65.55899383687212,88.82382057535052,-6.781414449357786,73.10453607701494,88.82382057535054,-6.781414449361217],[73.10453607701494,88.82382057535054,-6.781414449361217,78.22192957066729,88.82382057535055,-6.781414449363544],[48.87669136189813,82.55135502163742,-3.3004337789012466,60.48569824361759,78.01602430908898,8.977569158291743],[60.48569824361759,78.01602430908898,8.977569158291743,66.09050942686498,78.01602445488821,12.313066180812907],[-48.876693228242466,82.5513507487011,-3.3004295059649285,-65.08284564156634,87.71064051457104,5.669749826308221],[-65.08284564156634,87.71064051457104,5.669749826308221,-72.91861720223525,87.7106398295461,5.669749826304658],[-72.91861720223525,87.7106398295461,5.669749826304658,-77.56104893822767,87.7106394236918,5.669749826302548],[-48.876693228242466,82.5513507487011,-3.3004295059649285,-65.61474795838845,87.75179407727049,-12.06963673402363],[-65.61474795838845,87.75179407727049,-12.06963673402363,-70.91366239091407,87.75179361402465,-12.069636734026039],[-70.91366239091407,87.75179361402465,-12.069636734026039,-75.29220862885961,87.75179323123996,-12.06963673402803],[-48.876693228242466,82.5513507487011,-3.3004295059649285,-65.5075684563929,89.35003498255648,-0.16433523299256603],[-65.5075684563929,89.35003498255648,-0.16433523299256603,-73.95430765317022,89.35003424411904,-0.1643352329964074],[-73.95430765317022,89.35003424411904,-0.1643352329964074,-79.57800827191409,89.35003375247949,-0.16433523299896535],[-48.876693228242466,82.5513507487011,-3.3004295059649285,-65.5589962515728,88.82381484400088,-6.7814101764214465],[-65.5589962515728,88.82381484400088,-6.7814101764214465,-73.10453849171559,88.82381418434858,-6.781410176424878],[-73.10453849171559,88.82381418434858,-6.781410176424878,-78.2219319853679,88.8238137369718,-6.781410176427206],[-48.876693228242466,82.5513507487011,-3.3004295059649285,-60.485699713470645,78.01601902126093,8.97757343122804],[-60.485699713470645,78.01601902126093,8.97757343122804,-66.09051089671803,78.01601867707194,12.313070453749202]]}</script>
@@ -1072,7 +1162,7 @@ function shot(transparent){
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},'image/png');
   cam.clearViewOffset();scene.background=bg;renderer.setPixelRatio(pr);renderer.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();renderer.render(scene,cam)}
 // screenshot mode: frame the shot, then save it. Closing puts the camera and background back.
-const SHOT={on:false};
+const SHOT={on:false},REC={busy:false,cancel:false};
 function setFov(v){cam.fov=v;cam.updateProjectionMatrix();for(const id of ['fov','shotFov']){$(id).value=v;$(id+'Out').textContent=v+'°'}}
 $('fov').oninput=$('shotFov').oninput=e=>setFov(+e.target.value);
 setFov(cam.fov);
@@ -1113,6 +1203,7 @@ function cropRatio(k){CROP.ratio=k;if(k){const r=canvas.getBoundingClientRect(),
   box.addEventListener('wheel',e=>{e.preventDefault();canvas.dispatchEvent(new WheelEvent('wheel',e))},{passive:false})})();
 function shotPreview(){const clear=$('shotClear').checked;stage.classList.toggle('clear',clear);scene.background=clear?null:SHOT.bg}
 function shotMode(on){
+  if(!on&&REC.busy){REC.cancel=true;return} // a recording in progress ends first
   if(on===SHOT.on)return;SHOT.on=on;
   if(on){SHOT.bg=scene.background;SHOT.pos=cam.position.clone();SHOT.target=ctl.target.clone();SHOT.spin=ctl.autoRotate;SHOT.fov=cam.fov;ctl.autoRotate=false}
   stage.classList.toggle('shooting',on);$('shotPanel').hidden=!on;
@@ -1251,7 +1342,7 @@ function poseAt(clip,f){
 // Hem joints. The game does not blend the legs' matrices into the cloth: the cloth root follows the host joint, and each hem joint keeps its place
 // on that root and only AIMS its X axis at the weighted mean of its host joints (InitPartsFitting). 'follow' joints (no angle limits) take the
 // blended matrix of their host joints; 'aim' joints swing from the bind aim direction to the current one.
-const _va=new THREE.Vector3(),_vb=new THREE.Vector3(),_vq=new THREE.Quaternion(),_vm=new THREE.Matrix4(),_vm2=new THREE.Matrix4();
+const _va2=new THREE.Vector3(),_vs2=new THREE.Vector3(),_qp=new THREE.Quaternion(),_qb=new THREE.Quaternion(),_ql=new THREE.Quaternion(),_eu=new THREE.Euler(),_va=new THREE.Vector3(),_vb=new THREE.Vector3(),_vq=new THREE.Quaternion(),_vm=new THREE.Matrix4(),_vm2=new THREE.Matrix4();
 function putVJ(k,m){const i=NBN+k;DM.set(m.elements,i*16);_m3.getNormalMatrix(m);DN.set(_m3.elements,i*9)}
 function solveVJ(){
   for(let k=0;k<VJ.length;k++){const j=VJ[k];if(j.aim)continue;
@@ -1270,6 +1361,18 @@ function solveVJ(){
     const d1=T.sub(p1);
     if(d1.lengthSq()<1e-6||j.d0.lengthSq()<1e-6){if(e)putVJ(k,e);else{_vm2.fromArray(DM,j.drive*16);putVJ(k,_vm2)}continue}
     d1.normalize();_vq.setFromUnitVectors(j.d0,d1);
+    // The game limits how far each hem panel may swing (DegreeMin/DegreeMax in InitPartsFitting, Euler Z*Y*X in the panel's own frame, relative to its parent).
+    // E.g. a back panel may only swing backwards and a front panel only forwards, so a bent knee cannot fold the back panel into the buttocks.
+    if(j.lim){
+      if(e)e.decompose(_va2,_qp,_vs2);else{_vm2.fromArray(DM,j.drive*16);_vm2.decompose(_va2,_qp,_vs2)}
+      const rbi=_qb.copy(j.rb).invert();
+      _ql.copy(_qp).invert().multiply(_vq).multiply(j.rb);_ql.premultiply(rbi); // L = Rb^T * Rp^T * R * Rb
+      _eu.setFromQuaternion(_ql,'ZYX');
+      const D=180/Math.PI,mn=j.lim.min||{},mx=j.lim.max||{},cl=(v,a,b)=>Math.min(Math.max(v*D,a??-180),b??180)/D;
+      _eu.set(cl(_eu.x,mn.X,mx.X),cl(_eu.y,mn.Y,mx.Y),cl(_eu.z,mn.Z,mx.Z),'ZYX');
+      _ql.setFromEuler(_eu);
+      _vq.copy(_qp).multiply(j.rb).multiply(_ql).multiply(rbi); // R' = Rp * Rb * L' * Rb^T
+    }
     _vm.makeRotationFromQuaternion(_vq);
     // D = T(p1) * R * T(-p0)
     _vm.elements[12]=p1.x-(_vm.elements[0]*j.p0.x+_vm.elements[4]*j.p0.y+_vm.elements[8]*j.p0.z);
@@ -1511,7 +1614,7 @@ function ofFitting(o,entry){
   for(const f of one.FittingList||[]){let sum=0;const hj=(f.HostJointList||[]).filter(h=>h.HostJointName in DI&&h.BlendRate>0);
     for(const h of hj)sum+=h.BlendRate;if(!sum)continue;
     const acc=new Map();for(const h of hj){const t=DI[h.HostJointName];acc.set(t,(acc.get(t)||0)+h.BlendRate/sum)}
-    fit.set(f.PartsJointName,[...acc]);(fit.aimed=fit.aimed||new Set());if(f.DegreeMin||f.DegreeMax)fit.aimed.add(f.PartsJointName)}
+    fit.set(f.PartsJointName,[...acc]);(fit.aimed=fit.aimed||new Set());if(f.DegreeMin||f.DegreeMax){fit.aimed.add(f.PartsJointName);(fit.lim=fit.lim||new Map()).set(f.PartsJointName,{min:f.DegreeMin||null,max:f.DegreeMax||null})}}
   return fit.size?fit:null}
 // where a sub-actor goes: a joint of the model that owns it, and which viewer joint carries it along
 function ofAttach(o,entry,placed){
@@ -1526,7 +1629,11 @@ function ofAttach(o,entry,placed){
   if(j>=0){base=new THREE.Matrix4().multiplyMatrices(at.place,ofWorld(bones)[j]);
     for(;j>=0;j=bones[j].parent)if(bones[j].name in DI&&bones[j].name!=='AllRoot'){drive=bones[j].name;break}}
   else if(name in DI){base=bindW[DI[name]];drive=name}
-  const place=new THREE.Matrix4().multiplyMatrices(base,ofLocal(entry.fix));
+  // Outfit hands tuck into the sleeve: the sleeve ends exactly where the hand's wrist ring starts, so the two shells only touch edge to edge and a hairline of
+  // background shows through the seam as soon as the wrist turns. Sliding the hand back along the forearm (joint X, toward the elbow) makes the flared
+  // cuff cover the sleeve's open end. Skipped when the body's own fix info already sets a LocalTrans.
+  const tuck=!rigged&&/^Hand[LR]$/.test(name)&&!(entry.fix.LocalTrans&&entry.fix.LocalTrans.X)?new THREE.Matrix4().makeTranslation(-HAND_TUCK,0,0):null;
+  const place=new THREE.Matrix4().multiplyMatrices(base,tuck?tuck.multiply(ofLocal(entry.fix)):ofLocal(entry.fix));
   return{place,drive,fit:rigged?ofVirtual(ofFitting(o,entry),part,place,drive):null}}
 // fitting {partJoint -> [[host joint, weight]..]} -> {partJoint -> [[virtual joint, 1]]}
 function ofVirtual(fit,part,place,drive){
@@ -1539,10 +1646,12 @@ function ofVirtual(fit,part,place,drive){
     let parent=-1;for(let q=bones[j].parent;q>=0;q=bones[q].parent){if(idx.has(bones[q].name)){parent=idx.get(bones[q].name);break}}
     const aim=!!(fit.aimed&&fit.aimed.has(name));
     const T0=new THREE.Vector3(),tmp=new THREE.Vector3();for(const [t,w] of blend)T0.addScaledVector(tmp.setFromMatrixPosition(bindW[t]),w);
-    const rec={aim,blend,targets:blend,p0,d0:T0.sub(p0).normalize(),parent,drive:DI[drive]};
+    const rec={aim,blend,targets:blend,p0,d0:T0.sub(p0).normalize(),parent,drive:DI[drive],lim:aim&&fit.lim&&fit.lim.get(name)||null,rb:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().multiplyMatrices(place,W[j]))};
     VJ.push(rec);idx.set(name,VJ.length-1);out.set(name,[[NBN+VJ.length-1,1]])}
   return out}
 // One shape -> positions/normals in the viewer's bind space plus up to 4 joint weights per vertex
+const HAND_TUCK=0.4; // how far outfit hands slide into the sleeve (see ofAttach)
+const HAND_CUFF0=-0.6,HAND_BLEND=5; // wrist blend of outfit hands: starts at the wrist ring (model z) and fades out over this many units
 function ofGeometry(part,i,kind,at){
   const mesh=part.meshes[i],shape=part.model.shapes[i],sk=part.model.skeleton,bones=sk.bones,W=ofWorld(bones),nv=mesh.positions.length/3;
   const place=at.place,hand=kind==='HandL'||kind==='HandR',extra=kind==='Extra';const eye=kind==='Eye'; // the eye model's own root must ride the Face joint, not the fixed JointRoot
@@ -1568,6 +1677,12 @@ function ofGeometry(part,i,kind,at){
     const acc=new Map();let any=false;
     for(let k=0;k<4;k++){const w=mesh.weights[v*4+k];if(!(w>0))continue;any=true;for(const [t,r] of target(mesh.joints[v*4+k]))acc.set(t,(acc.get(t)||0)+Math.min(1,w)*r)}
     if(!any)for(const [t,r] of target(mesh.joints[v*4]))acc.set(t,(acc.get(t)||0)+r);
+    // Wrist blend (hands only): the first few units of a hand model next to the sleeve follow the wrist joint the sleeve is skinned to, and fade into the
+    // hand's own joints further out. Without this the cuff rides the wrist joint while the palm rides the palm joint, so any clip that moves the palm
+    // against the wrist (hand clips, segment scale compensation) tears the hand off the sleeve at a hard seam.
+    if(hand&&fallback in DI){const z=mesh.positions[v*3+2],q=Math.min(1,Math.max(0,(z-HAND_CUFF0)/HAND_BLEND)),b=1-q*q*(3-2*q);
+      if(b>0){let all=0;for(const e of acc.values())all+=e;const wj=DI[fallback];
+        for(const [t,r] of acc)acc.set(t,r*(1-b));acc.set(wj,(acc.get(wj)||0)+all*b)}}
     const top=[...acc].sort((a,b)=>b[1]-a[1]).slice(0,4);let tot=0;for(const e of top)tot+=e[1];
     let sum=0,big=0;
     top.forEach(([t,w],k)=>{jn[v*4+k]=slot(t);const b=Math.round(w/tot*255);wt[v*4+k]=b;sum+=b;if(b>wt[v*4+big])big=k});
@@ -1599,7 +1714,9 @@ function ofMaterial(key,mesh,kind,cache,seam){
   const color=alb||(own&&own.map)?new THREE.Color(0xffffff):/hair/i.test(mesh.material)?new THREE.Color(.23,.11,.05):hand?new THREE.Color(.93,.93,.95):new THREE.Color(.8,.8,.8);
   if(tint&&(alb||own))color.setRGB(tint[0],tint[1],tint[2]);
   else if(tint&&!alb&&!own)color.setRGB(Math.min(1,tint[0]),Math.min(1,tint[1]),Math.min(1,tint[2])); // untextured metal (Mario 64 Metal): its colour is the tint
-  const side=face==='both'?THREE.DoubleSide:face==='back'?THREE.BackSide:THREE.FrontSide;
+  // Skin and hands are open tubes (sleeve ends, wrist cuffs). Drawn front-face only, any hairline crack at a seam, or a band of the sleeve that folds when the wrist
+  // bends, lets the page background show through. Drawing their inner faces too fills such a crack with skin instead.
+  const side=face==='both'||((skin||hand)&&face!=='back'&&face!=='none')?THREE.DoubleSide:face==='back'?THREE.BackSide:THREE.FrontSide;
   const p=new THREE.MeshStandardMaterial({color,roughness:.55,metalness:0,side});
   if(face==='none')p.visible=false;
   // wrap modes come from the material's own samplers
@@ -1615,7 +1732,10 @@ function ofMaterial(key,mesh,kind,cache,seam){
   else if(own&&own.roughnessMap){p.roughnessMap=p.metalnessMap=own.roughnessMap;p.roughness=p.metalness=1}
   // cut-out materials (alpha mask): from the albedo's alpha, or from a separate mask texture
   let cut=0;
-  if(info.options.enable_alphamask==='1'&&!glass){const mask=pick('mask');
+  // Iris decals of recoloured eyes (Gold) get their cut-out from blend0 (alpha blended over the eyeball) instead of enable_alphamask. Left opaque, the transparent part of the texture
+  // covers the white of the eye, and it is black there (a canvas drops the colour of fully transparent pixels).
+  const irisDecal=kind==='Eye'&&/pupil/i.test(mesh.material)&&info.options.enable_blend0==='1';
+  if((info.options.enable_alphamask==='1'||irisDecal)&&!glass){const mask=pick('mask');
     const holes=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i]<128)return true;return false};
     if(alb&&holes(alb))cut=info.params.alpha_test_value?.[0]||.5;else if(mask){p.alphaMap=ofTexture(mask,false,wrapOf('mask'));cut=info.params.alpha_test_value?.[0]||.5}
     if(cut)p.alphaTest=cut}
@@ -1662,9 +1782,12 @@ async function loadOutfitFiles(list,opts){
     for(const s of o.subs)if(s.status==='loaded')add(s.model,'Extra',ofAttach(o,s,placed),false);
     // not referenced by anything: offered switched off
     // Body-hair outfits (64, 64 Metal, Gold): the head file's own hair is hidden and the hair is a separate model, <Body>Hair (<Body>HairNoCap when there is no cap).
-    const bodyCfg=o.slots.Body&&o.parts[o.slots.Body.model].config.InitCostumeInfoBody||{},hideHair=!!bodyCfg.IsHideHeadHair&&!capOv,bodyHair=o.slots.Body&&bodyCfg.IsUseBodyHair&&!capOv?o.slots.Body.model+'Hair':null;
+    // 64 and 64 Metal default to the head archive's own CapHair under the cap (Cap + CapHair on; the head's plain Hair and the separate <Body>Hair model off).
+    const bodyCfg=o.slots.Body&&o.parts[o.slots.Body.model].config.InitCostumeInfoBody||{},
+      capHair64=!capOv&&/^Mario64(Metal)?$/.test(o.slots.Body?.model||'')&&!!(o.slots.Head&&o.parts[o.slots.Head.model].meshes.some(m=>m.name.split('__')[0]==='CapHair')),
+      hideHair=!!bodyCfg.IsHideHeadHair&&!capOv&&!capHair64,bodyHair=o.slots.Body&&bodyCfg.IsUseBodyHair&&!capOv?o.slots.Body.model+'Hair':null;
     for(const s of o.spare)if(!placed.has(s.model)){
-      if(bodyHair&&s.model===bodyHair&&o.slots.Head)add(s.model,'Hair',ofAttach(o,{...s,fix:o.slots.Head.fix},placed),false);
+      if(bodyHair&&s.model===bodyHair&&o.slots.Head)add(s.model,'Hair',ofAttach(o,{...s,fix:o.slots.Head.fix},placed),capHair64);
       else add(s.model,/Helmet$/.test(s.model)?'Helmet':/Face$/.test(s.model)?'Face':'Extra',ofAttach(o,s,placed),true)}
     if(!use.length)throw new Error('No body, head, face or hand model found. Select the model archives together with their texture archives.');
     ofClear();
@@ -1672,22 +1795,26 @@ async function loadOutfitFiles(list,opts){
     const grp=document.createElement('div');grp.className='grp';OF.grp=grp;const head=document.createElement('b');head.textContent='Loaded outfit';grp.append(head);$('parts').prepend(grp);
     for(const f of use)if(OFGROUP[f.kind])ofHide(OFGROUP[f.kind]);
     OF.ownEyes=use.some(f=>f.kind==='Eye'&&!f.off);
-    OF.origEyes=use.some(f=>f.kind==='Eye'&&!f.off&&f.p.name==='MarioEye'); // Mario's own MarioEye only holds the irises: the white of the eye is the Eyeball in MarioFace, so that one must stay
+    // Recoloured eye files (Gold, Clown...) have the same layout as MarioEye: their Eyeball shapes are iris decals with a pupil material, no white of the eye, so the Eyeball in the face file must stay too
+    const irisOnly=p=>p.name==='MarioEye'||(p.meshes.some(m=>/Eyeball/i.test(m.name))&&!p.meshes.some(m=>/Eyeball/i.test(m.name)&&!/pupil/i.test(m.material)));
+    OF.origEyes=use.some(f=>f.kind==='Eye'&&!f.off&&irisOnly(f.p)); // Mario's own MarioEye only holds the irises: the white of the eye is the Eyeball in MarioFace, so that one must stay
     if(hideHair&&!o.slots.Head){ // no head model of its own (Mario Bone): Mario's default head stays, without its hair
       OF.saved=OF.saved||new Map();
       items.filter(i=>i.s.part==='Head').forEach((it,j)=>{if(/^(Hair|CapHair)$/.test(it.s.name)){const c=$('s_Head'+j);if(c){OF.saved.set(c.id,c.checked);c.checked=false}it.mesh.visible=false}})}
     let n=0;const rows=[];
     for(const {p,kind,at,off} of use){
       const short=m=>m.name.split('__')[0],names=p.meshes.map(short);
+      // 64 Metal: the head's CapHair has the right shape for the cap but carries the regular hair look; give it the material of the metal hair model (<Body>Hair)
+      const metalSrc=capHair64&&/Metal$/.test(o.slots.Body.model)&&kind==='Head'?(o.parts[o.slots.Body.model+'Hair']?.meshes[0]||null):null;
       for(let i=0;i<p.meshes.length;i++)try{
-        const mesh=p.meshes[i],bone=p.model.skeleton.bones[mesh.boneIndex],g=ofGeometry(p,i,kind,at),key='Outfit.'+kind+'.'+p.name+'/'+mesh.material;
+        const mesh=p.meshes[i],bone=p.model.skeleton.bones[mesh.boneIndex],g=ofGeometry(p,i,kind,at),ms=metalSrc&&short(mesh)==='CapHair'?metalSrc:mesh,key='Outfit.'+kind+'.'+(ms===mesh?p.name:o.slots.Body.model+'Hair')+'/'+ms.material;
         if(kind==='Eye'&&/pupil/i.test(mesh.material))for(let v=0;v<g.nv*3;v++)g.pos[v]+=g.nrm[v]*.04; // same lift as the default iris, so it does not z-fight the eyeball
         const g0=Object.values(p.model.materials[mesh.materialIndex].textures).find(t=>/Glass_alb$/.test(t));mesh.glassAlb=g0?o.resolveTexture(p.name,g0):null;
         // same face mesh as Mario's: keep the viewer's cheek seam correction on it
         const seam=kind==='Face'&&short(mesh)==='face'&&g.nv*3===SEAMK.length;
-        if(!mats[key])ofMaterial(key,mesh,kind,cache,seam);
-        const builtin=ofBuiltin(mesh);
-        for(const [role,t] of Object.entries(mesh.textures)){
+        if(!mats[key])ofMaterial(key,ms,kind,cache,seam);
+        const builtin=ofBuiltin(ms);
+        for(const [role,t] of Object.entries(ms.textures)){
           if(!t.texture){if(!(builtin&&OFBUILTIN.some(([re])=>re.test(t.name))))missing.add(t.name);continue}
           const c=ofImage(t.texture,cache);if(c&&!shown.has(t.texture)){shown.add(t.texture);ofGallery(t.name,c)}}
         const eyeSw=faceSwapped&&kind==='Face'&&/Eyeball/i.test(short(mesh)); // swapped face: its own eyeball off, the replaced face's eyeball on
@@ -1818,7 +1945,119 @@ async function initFolder(){
   if(!FOLDER.groups.size)ofNote('The outfits folder has no outfit .szs files.');
   else if(FOLDER.groups.has('Mario')){list.value='Mario';list.dispatchEvent(new Event('change'))} // auto-load the regular Mario outfit
 }
-initFolder();
+initFolder().then(buildPickers);
+
+// Rail tabs
+document.querySelectorAll('.tabs [data-tab]').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tabs [data-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===t)));
+  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.dataset.pane!==t.dataset.tab);
+  document.querySelector('.rail').scrollTop=0;
+});
+
+// Thumbnail pickers: each tile drives the matching hidden <select>, so loadChosen() works exactly as before.
+function buildPickers(){
+  const make=(sel,box,suffix,noneLabel)=>{
+    box.innerHTML='';
+    for(const o of sel.options){
+      const b=document.createElement('button');b.type='button';b.dataset.v=o.value;b.title=o.text;
+      if(!o.value){b.className='none';b.textContent=noneLabel}
+      else{
+        const im=new Image();im.src='img/'+o.value+suffix+'.png';im.alt='';im.loading='lazy';im.decoding='async';
+        im.onerror=()=>{b.remove();o.remove()}; // no thumbnail = that outfit/cap does not exist: drop the tile and its option
+        const t=document.createElement('span');t.textContent=o.text.replace(' (original files)','').replace(' (original cap)','');
+        b.append(im,t);
+      }
+      b.onclick=()=>{if(sel.disabled||sel.value===o.value)return;sel.value=o.value;sel.dispatchEvent(new Event('change'))};
+      box.append(b);
+    }
+  };
+  make($('oflist'),$('pickBody'),'','None');
+  make($('capsel'),$('pickCap'),'Cap',"Outfit's own");
+  const sync=()=>{for(const [sel,box] of [[$('oflist'),$('pickBody')],[$('capsel'),$('pickCap')]]){
+    box.classList.toggle('off',sel.disabled);
+    for(const b of box.children)b.setAttribute('aria-pressed',String(b.dataset.v===sel.value))}
+    const bo=$('oflist').selectedOptions[0],co=$('capsel').selectedOptions[0];
+    const cur=(bo&&bo.value?bo.text.replace(' (original files)',''):'No outfit')+(co&&co.value&&co.value!==$('oflist').value?' · '+co.text.replace(' (original cap)','')+' cap':'');
+    if($('pickCur').textContent!==cur)$('pickCur').textContent=cur};
+  document.querySelectorAll('.subseg [data-sub]').forEach(t=>t.onclick=()=>{
+    document.querySelectorAll('.subseg [data-sub]').forEach(x=>x.setAttribute('aria-pressed',String(x===t)));
+    $('pickBody').hidden=t.dataset.sub!=='body';$('pickCap').hidden=t.dataset.sub!=='cap'});
+  sync();setInterval(sync,200); // the selects are also changed by code (file drop, Remove outfit, errors)
+  const cur=document.querySelector('#pickBody [aria-pressed="true"]');if(cur)cur.scrollIntoView({block:'nearest'});
+}
+
+// ---- record the animation: every frame of the current clip is rendered in the shot area and encoded to MP4 (WebCodecs) or GIF. Encoders load on first use.
+const REC_LIBS={gif:'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js',mp4:'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs'};
+const REC_FPS={mp4:[[60,'60 fps'],[30,'30 fps'],[24,'24 fps']],gif:[[25,'25 fps'],[20,'20 fps'],[15,'15 fps'],[10,'10 fps']]};
+function recFill(){const f=$('recFmt').value,s=$('recFps');s.replaceChildren(...REC_FPS[f].map(([v,t])=>new Option(t,v)));s.value=REC_FPS[f][0][0]}
+$('recFmt').onchange=()=>{recFill();$('recQ').hidden=$('recFmt').value!=='mp4'};recFill();
+const recMsg=t=>{$('recMsg').textContent=t};
+const recTick=()=>new Promise(r=>setTimeout(r,0));
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function recordAnim(){
+  if(REC.busy){REC.cancel=true;recMsg('Stopping…');return}
+  if(!AN.cur){recMsg('Pick an animation first.');return}
+  const fmt=$('recFmt').value,fps=+$('recFps').value,clip=AN.cur,T=clip.frames,
+    n=Math.min(3600,Math.max(2,Math.round(T/(FPS*AN.speed)*fps))),
+    d=shotDims(),k=Math.min(1,(fmt==='gif'?720:3840)/Math.max(d.ow,d.oh)), // video and GIF are capped: a 4x still would be a huge file
+    ow=Math.max(2,Math.floor(d.ow*k)&~1),oh=Math.max(2,Math.floor(d.oh*k)&~1),r=d.r,f=d.f,W=r.width,H=r.height,
+    clear=$('shotClear').checked&&fmt==='gif',
+    sv={t:AN.t,playing:AN.playing,spin:ctl.autoRotate,bg:scene.background,pr:renderer.getPixelRatio()};
+  let enc=null,video=null,muxer=null,codecNote='';
+  REC.busy=true;REC.cancel=false;$('recGo').textContent='Cancel';stage.classList.add('recording');
+  for(const id of ['recFmt','recFps','recQ','shotSave'])$(id).disabled=true;
+  try{
+    recMsg('Loading encoder…');
+    const lib=await import(REC_LIBS[fmt]);
+    if(fmt==='gif'){enc=lib.GIFEncoder()}
+    else{
+      if(!window.VideoEncoder)throw new Error('This browser cannot encode video. Use Chrome, Edge or Safari, or save a GIF.');
+      const bitrate=Math.round(Math.min(120e6,Math.max(2e6,ow*oh*fps*(+$('recQ').value||.1))));let cfg=null,codec='avc'; // bits per pixel per frame: Balanced 0.1 is ~12 Mbit/s at 1080p60, Max 0.45 ~56
+      for(const [c,m] of [['avc1.640034','avc'],['avc1.640033','avc'],['avc1.64002A','avc'],['avc1.640028','avc'],['avc1.4D0028','avc'],['vp09.00.50.08','vp9'],['vp09.00.40.08','vp9']]){
+        const t={codec:c,width:ow,height:oh,bitrate,framerate:fps,bitrateMode:'variable',latencyMode:'quality'};
+        try{if((await VideoEncoder.isConfigSupported(t)).supported){cfg=t;codec=m;break}}catch(e){}}
+      if(!cfg)throw new Error('This browser has no video encoder for '+ow+'×'+oh+'. Try a smaller size, or save a GIF.');
+      if(codec==='vp9')codecNote=' (VP9: this browser has no H.264 encoder)';
+      muxer=new lib.Muxer({target:new lib.ArrayBufferTarget(),video:{codec,width:ow,height:oh},fastStart:'in-memory'});
+      let err=null;video=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>{err=e}});
+      video.configure(cfg);video.err=()=>err}
+    // frame the shot area at output size (same trick as the still), and hold the clip's time ourselves
+    ctl.autoRotate=false;AN.playing=false;
+    renderer.setPixelRatio(1);renderer.setSize(ow,oh,false);cam.aspect=W/H;cam.setViewOffset(W,H,f.x*W,f.y*H,f.w*W,f.h*H);
+    scene.background=clear?null:(SHOT.bg||new THREE.Color(0x14161c));if(clear)renderer.setClearColor(0x000000,0);
+    const c2=fmt==='gif'?Object.assign(document.createElement('canvas'),{width:ow,height:oh}):null,g2=c2&&c2.getContext('2d',{willReadFrequently:true}),
+      fmtQ=clear?'rgba4444':'rgb565';
+    let last=0;
+    for(let i=0;i<n;i++){
+      if(REC.cancel)throw new Error('cancelled');
+      AN.t=clip.loop?i*T/n:i*T/(n-1);AN.dirty=false;applyPose();ctl.update();renderer.render(scene,cam);
+      if(fmt==='gif'){
+        g2.clearRect(0,0,ow,oh);g2.drawImage(canvas,0,0);const px=g2.getImageData(0,0,ow,oh).data,
+          pal=lib.quantize(px,256,{format:fmtQ,oneBitAlpha:clear}),idx=lib.applyPalette(px,pal,fmtQ),
+          end=Math.round((i+1)*100/fps)*10,delay=end-last; // GIF delays are whole 1/100 s: spread the rounding so the clip keeps its real length
+        last=end;
+        enc.writeFrame(idx,ow,oh,clear?{palette:pal,delay,transparent:true,transparentIndex:Math.max(0,pal.findIndex(p=>p[3]===0)),dispose:2}:{palette:pal,delay})}
+      else{
+        const vf=new VideoFrame(canvas,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
+        video.encode(vf,{keyFrame:i%(fps*2)===0});vf.close();
+        if(video.err())throw video.err();
+        while(video.encodeQueueSize>8)await new Promise(r=>setTimeout(r,4))}
+      if(i%3===2||i===n-1){recMsg('Frame '+(i+1)+' / '+n+' · '+ow+'×'+oh);await recTick()}}
+    recMsg('Finishing…');await recTick();
+    let blob;
+    if(fmt==='gif'){enc.finish();blob=new Blob([enc.bytes()],{type:'image/gif'})}
+    else{await video.flush();if(video.err())throw video.err();video.close();video=null;muxer.finalize();blob=new Blob([muxer.target.buffer],{type:'video/mp4'})}
+    const dt=new Date(),p=x=>String(x).padStart(2,'0');
+    saveBlob(blob,'mario_'+(AN.name||'clip').replace(/[^\w.-]+/g,'_')+'_'+dt.getFullYear()+p(dt.getMonth()+1)+p(dt.getDate())+'_'+p(dt.getHours())+p(dt.getMinutes())+p(dt.getSeconds())+'.'+fmt);
+    recMsg('Saved '+(blob.size/1048576).toFixed(1)+' MB · '+n+' frames'+codecNote);
+  }catch(e){recMsg(e.message==='cancelled'?'Cancelled.':'Could not record: '+e.message);if(e.message!=='cancelled')console.warn(e)}
+  finally{
+    try{video&&video.state!=='closed'&&video.close()}catch(e){}
+    cam.clearViewOffset();scene.background=sv.bg;renderer.setPixelRatio(sv.pr);resize();
+    AN.t=sv.t;AN.playing=sv.playing;AN.dirty=true;ctl.autoRotate=sv.spin;
+    REC.busy=false;REC.cancel=false;$('recGo').textContent='Record';stage.classList.remove('recording');
+    for(const id of ['recFmt','recFps','recQ','shotSave'])$(id).disabled=false}}
+$('recGo').onclick=recordAnim;
 
 renderer.setAnimationLoop(()=>{animTick();ctl.update();
   {const D=300,R=Math.PI/180,pl=(az,el)=>{const c=Math.cos(el*R);_lp.set(c*Math.sin(az*R)*D,Math.sin(el*R)*D,c*Math.cos(az*R)*D);if(U.follow)_lp.applyQuaternion(cam.quaternion);return _lp};
