@@ -113,6 +113,7 @@ input[type="search"]::placeholder{color:var(--mute)}
 .pick button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;color:var(--text);background:#2b2230}
 .pick img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
 .pick span{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .noimg{width:100%;aspect-ratio:1;display:grid;place-items:center;font:700 22px var(--display);font-style:normal}
 .pick .none{justify-content:center;aspect-ratio:1;font-size:11px;white-space:normal}
 .lh2{font:700 11px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:10px 0 4px}
 
@@ -1933,14 +1934,18 @@ const OUTFIT_WHITELIST=["Mario","MarioCaptain","Mario64","Mario64Metal","MarioAl
   "MarioPeach","MarioPilot","MarioPirate","MarioPoncho","MarioPrimitiveMan","MarioSailor","MarioScientist",
   "MarioShopman","MarioSnowSuit","MarioSpaceSuit","MarioSuit","MarioSwimwear","MarioTailCoat","MarioTuxedo",
   "MarioUnderwear"];
+// Custom outfits: listed after the game's own, and kept in the pickers even without a thumbnail in img/
+const CUSTOM_OUTFITS=["MarioBaconFearMC","MarioKarateman","MarioKirby","MarioOnijuiku","MarioSecretDev","MarioSmallAntMom"];
+const CUSTOM_CAPS=["MarioMoarf23","MarioMoarfBlue","MarioSmallant","MarioVas"]; // head/cap only, no body: Cap tab only
+const CUSTOM=new Set([...CUSTOM_OUTFITS,...CUSTOM_CAPS]);
 async function initFolder(){
   const files=await folderFiles(),list=$('oflist');
   if(!files){ofNote(location.protocol.startsWith('http')?'No outfit list found. Run make_outfit_list.py and upload the outfits folder.':'The outfits folder only works when the page is opened from a web server.');return}
   FOLDER.files=files;
   Promise.all(files.filter(f=>ANIMFILE.test(f)).map(folderFetch)).then(a=>a.length&&loadAnimFiles(a)).catch(e=>{ui.count.textContent='Animations unavailable: '+e.message});FOLDER.groups=groupOutfits(files);
-  for(const b of OUTFIT_WHITELIST)if(FOLDER.groups.has(b))list.add(new Option(outfitLabel(b),b)); // only these outfits, in this order (exact names, so Mario64MetalHead etc. never appear)
+  for(const b of [...OUTFIT_WHITELIST,...CUSTOM_OUTFITS])if(FOLDER.groups.has(b))list.add(new Option(outfitLabel(b),b)); // only these outfits, in this order (exact names, so Mario64MetalHead etc. never appear)
     list.disabled=!FOLDER.groups.size;
-  for(const b of OUTFIT_WHITELIST)if(FOLDER.files.includes(b+'Head.szs'))$('capsel').add(new Option(outfitLabel(b).replace('(original files)','(original cap)'),b)); // every outfit that ships a head/cap archive
+  for(const b of [...OUTFIT_WHITELIST,...CUSTOM_OUTFITS,...CUSTOM_CAPS])if(FOLDER.files.includes(b+'Head.szs'))$('capsel').add(new Option(outfitLabel(b).replace('(original files)','(original cap)'),b)); // every outfit that ships a head/cap archive
   $('capsel').disabled=!FOLDER.groups.size;
   if(!FOLDER.groups.size)ofNote('The outfits folder has no outfit .szs files.');
   else if(FOLDER.groups.has('Mario')){list.value='Mario';list.dispatchEvent(new Event('change'))} // auto-load the regular Mario outfit
@@ -1963,7 +1968,9 @@ function buildPickers(){
       if(!o.value){b.className='none';b.textContent=noneLabel}
       else{
         const im=new Image();im.src='img/'+o.value+suffix+'.png';im.alt='';im.loading='lazy';im.decoding='async';
-        im.onerror=()=>{b.remove();o.remove()}; // no thumbnail = that outfit/cap does not exist: drop the tile and its option
+        im.onerror=()=>{ // no thumbnail = that outfit/cap does not exist: drop the tile and its option (custom ones get a placeholder instead)
+          if(!CUSTOM.has(o.value)){b.remove();o.remove();return}
+          const ph=document.createElement('i');ph.className='noimg';ph.textContent=t.textContent.charAt(0);im.replaceWith(ph)};
         const t=document.createElement('span');t.textContent=o.text.replace(' (original files)','').replace(' (original cap)','');
         b.append(im,t);
       }
