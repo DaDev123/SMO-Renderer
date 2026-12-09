@@ -1867,7 +1867,7 @@ window.__outfit={load:loadOutfitFiles,state:OF,items};
 // The list shows what is in the "outfits" folder next to this page. A web page cannot read a folder by itself, so it asks, in order:
 // the server's folder listing, GitHub (on *.github.io sites), then outfits/outfits.json (written by make_outfit_list.py).
 const FOLDER={files:[],groups:new Map()};
-const OFSUFFIX=/(HairNoCap|Hair|HeadTexture|HandTexture|BodyTexture|Texture|HandL|HandR|Head|Face|Cap|Eye|Helmet|Tail|Cape|Skirt)$/;
+const OFSUFFIX=/(HairNoCap|Hair|HeadTexture|HandTexture|BodyTexture|Texture|HandL|HandR|Head|Face|Cap|Eye|Helmet|Tail|Cape|Skirt|Under)$/;
 const szsOnly=a=>[...new Set(a.filter(n=>typeof n==='string'&&/^[^\/\\]+\.szs$/i.test(n)))].sort();
 async function folderFiles(){
   const tries=[
@@ -1935,7 +1935,8 @@ const OUTFIT_WHITELIST=["Mario","MarioCaptain","Mario64","Mario64Metal","MarioAl
   "MarioShopman","MarioSnowSuit","MarioSpaceSuit","MarioSuit","MarioSwimwear","MarioTailCoat","MarioTuxedo",
   "MarioUnderwear"];
 // Custom outfits: listed after the game's own, and kept in the pickers even without a thumbnail in img/
-const CUSTOM_OUTFITS=["MarioBaconFearMC","MarioKarateman","MarioKirby","MarioOnijuiku","MarioSecretDev","MarioSmallAntMom"];
+const CUSTOM_OUTFITS=["MarioBaconFearMC","MarioKarateman","MarioKirby","MarioOnijuiku","MarioSecretDev","MarioSmallAntMom",
+  "MarioArmorWestern","MarioBandman","MarioBatter","MarioConductor","MarioDot3d","MarioHariet","MarioRacer","MarioRango","MarioSanta","MarioSatellite","MarioSpewart","MarioSunshine","MarioTopper","MarioZombie"];
 const CUSTOM_CAPS=["MarioMoarf23","MarioMoarfBlue","MarioSmallant","MarioVas"]; // head/cap only, no body: Cap tab only
 const CUSTOM=new Set([...CUSTOM_OUTFITS,...CUSTOM_CAPS]);
 async function initFolder(){
