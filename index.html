@@ -201,9 +201,12 @@ details.adv select{margin-top:6px}
         <p class="cur" id="pickCur"></p>
         <div class="pick off" id="pickBody" role="group" aria-label="Outfit"></div>
         <div class="pick off" id="pickCap" role="group" aria-label="Cap" hidden></div>
+        <button class="btn" id="pickDl" type="button" style="width:100%;margin-top:8px" disabled>Download picture</button>
       </section>
       <section>
         <button class="btn" id="ofreset" style="width:100%" disabled>Remove outfit</button>
+        <button class="btn" id="thumbgen" style="width:100%" hidden>Generate missing thumbnails</button>
+        <label class="note" style="display:flex;gap:8px;align-items:center">Thumbnail angle <input type="range" id="thumbaz" min="-70" max="70" step="1" value="0" style="flex:1"><output id="thumbazOut">0°</output></label>
         <p class="note" id="ofnote" aria-live="polite"></p>
         <details class="adv"><summary>Load .szs files from this device</summary>
           <input type="file" id="offile" accept=".szs" multiple aria-label="Outfit .szs files" style="width:100%">
@@ -1802,7 +1805,7 @@ async function loadOutfitFiles(list,opts){
     if(hideHair&&!o.slots.Head){ // no head model of its own (Mario Bone): Mario's default head stays, without its hair
       OF.saved=OF.saved||new Map();
       items.filter(i=>i.s.part==='Head').forEach((it,j)=>{if(/^(Hair|CapHair)$/.test(it.s.name)){const c=$('s_Head'+j);if(c){OF.saved.set(c.id,c.checked);c.checked=false}it.mesh.visible=false}})}
-    let n=0;const rows=[];
+    let n=0;const rows=[];OF.rows=rows;
     for(const {p,kind,at,off} of use){
       const short=m=>m.name.split('__')[0],names=p.meshes.map(short);
       // 64 Metal: the head's CapHair has the right shape for the cap but carries the regular hair look; give it the material of the metal hair model (<Body>Hair)
@@ -1923,7 +1926,7 @@ async function loadChosen(){
     if(!swap&&base!=='MarioBone'&&![...got.keys()].some(n=>n===base+'Head.szs'))
       for(const n of ['MarioHead.szs','MarioHeadTexture.szs'])if(FOLDER.files.includes(n)&&!got.has(n))got.set(n,await folderFetch(n));
     await loadOutfitFiles([...got.values()],swap?{head:cap+'Head'}:{});
-    if(!OF.items.length){$('oflist').value='';$('capsel').value=''}
+    if(!OF.items.length){$('oflist').value='';$('capsel').value=''}else await thumbsAfterLoad(base,cap,swap);
   }catch(e){$('oflist').value='';$('capsel').value='';ofClear();ofRefresh();ofNote('Could not load the outfit: '+e.message)}
   $('oflist').disabled=false;$('capsel').disabled=!FOLDER.groups.size}
 $('oflist').onchange=loadChosen;$('capsel').onchange=loadChosen;
@@ -1934,6 +1937,73 @@ const OUTFIT_WHITELIST=["Mario","MarioCaptain","Mario64","Mario64Metal","MarioAl
   "MarioPeach","MarioPilot","MarioPirate","MarioPoncho","MarioPrimitiveMan","MarioSailor","MarioScientist",
   "MarioShopman","MarioSnowSuit","MarioSpaceSuit","MarioSuit","MarioSwimwear","MarioTailCoat","MarioTuxedo",
   "MarioUnderwear"];
+// Live thumbnails: outfits without an img/ picture get one rendered from the viewer itself (kept in this browser's localStorage)
+const THUMB_KEY='smoThumbs12';
+const THUMBS=(()=>{try{return JSON.parse(localStorage.getItem(THUMB_KEY)||'{}')}catch(e){return{}}})();
+const thumbNeeded=k=>!THUMBS[k]&&!!document.querySelector('.pick button[data-k="'+k+'"] .noimg, .pick button[data-k="'+k+'"][data-live]');
+
+// Cap pictures, 1:1 with the game's menu pictures (MarioHappiCap.png, MarioAlohaCap.png ...). Measured on those two:
+//  - the cap is framed by its bounding SPHERE (centred on the mean of its vertices, diameter = the whole 256 tile), not by its tight box,
+//    so a hat fills ~97% of the tile and a thin headband ~87%, like the game's pictures (a tight-box fit made every cap the same size);
+//  - the camera looks at the cap from CAPCAM.el degrees above the cap's own rim/brim plane, whatever way the head joint happens to be tilted,
+//    so the pose (Wait or T-pose) and the tilt a cap is worn at no longer change the picture.
+// Per-cap views for caps whose game picture is posed on its own, as [azimuth, elevation, tilt back from the head's up axis] (fitted on the game's Mechanic picture;
+// Smallant is the same cap in other colours). Any other cap uses the camera above: its plane when it is flat, the world's up otherwise.
+const CAPCAM={az:30,el:19,k:1.03,own:{mechanic:[225,10,40],smallant:[225,10,40]}};
+function capFrame(meshes,tilt){ // mean, bounding-sphere radius and plane normal of the cap's vertices (world space)
+  const P=[],v=new THREE.Vector3();
+  for(const m of meshes){const a=m.geometry.attributes.position;m.updateWorldMatrix(true,false);for(let i=0;i<a.count;i++)P.push(v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld).clone())}
+  const c=new THREE.Vector3();for(const p of P)c.add(p);c.divideScalar(P.length);
+  let R=0,C=[0,0,0,0,0,0];for(const p of P){const x=p.x-c.x,y=p.y-c.y,z=p.z-c.z;R=Math.max(R,Math.hypot(x,y,z));C[0]+=x*x;C[1]+=y*y;C[2]+=z*z;C[3]+=x*y;C[4]+=x*z;C[5]+=y*z}
+  // eigenvectors of the 3x3 covariance (Jacobi): the thinnest axis is the plane normal of a flat cap (hat brim, headband ring)
+  const A=[[C[0],C[3],C[4]],[C[3],C[1],C[5]],[C[4],C[5],C[2]]],V=[[1,0,0],[0,1,0],[0,0,1]];
+  for(let it=0;it<30;it++){let p=0,q=1,mx=Math.abs(A[0][1]);if(Math.abs(A[0][2])>mx){p=0;q=2;mx=Math.abs(A[0][2])}if(Math.abs(A[1][2])>mx){p=1;q=2;mx=Math.abs(A[1][2])}
+    if(mx<1e-9)break;const th=(A[q][q]-A[p][p])/(2*A[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),cs=1/Math.sqrt(t*t+1),sn=t*cs;
+    for(let k=0;k<3;k++){const a=A[k][p],b=A[k][q];A[k][p]=cs*a-sn*b;A[k][q]=sn*a+cs*b}
+    for(let k=0;k<3;k++){const a=A[p][k],b=A[q][k];A[p][k]=cs*a-sn*b;A[q][k]=sn*a+cs*b}
+    for(let k=0;k<3;k++){const a=V[k][p],b=V[k][q];V[k][p]=cs*a-sn*b;V[k][q]=sn*a+cs*b}}
+  const ev=[0,1,2].map(i=>A[i][i]).map((e,i)=>[Math.sqrt(Math.max(e,0)/P.length),i]).sort((a,b)=>a[0]-b[0]);
+  const n=new THREE.Vector3(V[0][ev[0][1]],V[1][ev[0][1]],V[2][ev[0][1]]).normalize();if(n.y<0)n.negate();
+  const flat=ev[0][0]<.6*ev[1][0]&&n.y>.5; // a clearly flat cap, not tipped over more than 60 degrees; anything else (a cap with a bill, a helmet...) keeps the world's up
+  const t=(tilt||0)*Math.PI/180;return{c,R,flat,n:tilt!=null?new THREE.Vector3(0,Math.cos(t),-Math.sin(t)):flat?n:new THREE.Vector3(0,1,0)}}
+function snapThumb(cap){
+  // Same look as the game's menu pictures: no head for a body (chest to shoes, turned a little), the cap alone, framed like the game's cap pictures (see CAPCAM). 256 x 256, transparent.
+  const rows=OF.rows||[];
+  const show=new Set(rows.filter(r=>r.v0&&(cap?r.kind==='Head'&&!/Hair/i.test(r.sn):!['Head','Face','Eye','Helmet'].includes(r.kind))).map(r=>r.m));
+  if(!show.size)throw new Error('nothing to show');
+  if(!AN.byName.has('Wait'))throw new Error('animations not loaded yet (PlayerAnimation.szs)');
+  const an={name:AN.name,t:AN.t,playing:AN.playing};
+  const S=256,sv={pos:cam.position.clone(),t:ctl.target.clone(),bg:scene.background,pr:renderer.getPixelRatio(),spin:ctl.autoRotate,cc:renderer.getClearColor(new THREE.Color()).getHex(),ca:renderer.getClearAlpha(),
+    fov:cam.fov,vis:items.map(it=>it.mesh.visible),gv:ground.visible,sk:skel.visible};
+  try{
+    for(const it of items)it.mesh.visible=show.has(it.mesh);ground.visible=false;skel.visible=false;
+    selectClip('Wait');AN.playing=false;AN.t=0;applyPose(); // standing pose, arms down (the bind pose is a T-pose)
+    cam.fov=18; // long lens, like the game's pictures: less perspective distortion
+    const box=new THREE.Box3(),bb=new THREE.Box3();
+    for(const m of show){m.geometry.computeBoundingBox();bb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);box.union(bb)}
+    const c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3()),R=Math.PI/180,tf=Math.tan(cam.fov*R/2);
+    let az,el,dist,cf=null;
+    if(cap){az=CAPCAM.az;el=CAPCAM.el;const ov=typeof cap==='string'?CAPCAM.own[cap.toLowerCase()]:null;cf=capFrame([...show],ov?ov[2]:null);if(ov){az=ov[0];el=ov[1]}c.copy(cf.c);dist=cf.R/(CAPCAM.k*Math.sin(cam.fov*R/2))}
+    else{az=+$('thumbaz').value;el=3;dist=sz.y*.36/tf+sz.z/2;c.y=box.min.y+sz.y*.50;const k=.22*.72*sz.y;c.x+=Math.cos(az*R)*k;c.z-=Math.sin(az*R)*k} // zoomed on the torso; the body sits left of centre so the near arm reaches the right edge // frame from just above the shoes to just below the neck; arms may be cropped at the sides
+    ctl.autoRotate=false;renderer.setPixelRatio(1);renderer.setSize(S,S,false);cam.aspect=1;cam.updateProjectionMatrix();
+    if(cf){const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),cf.n),d=new THREE.Vector3(Math.sin(az*R)*Math.cos(el*R),Math.sin(el*R),Math.cos(az*R)*Math.cos(el*R)).applyQuaternion(q);
+      cam.up.copy(cf.n);cam.position.copy(c).addScaledVector(d,dist)}
+    else cam.position.set(c.x+Math.sin(az*R)*Math.cos(el*R)*dist,c.y+Math.sin(el*R)*dist,c.z+Math.cos(az*R)*Math.cos(el*R)*dist);
+    ctl.target.copy(c);cam.lookAt(c);
+    scene.background=null;renderer.setClearColor(0x000000,0);renderer.render(scene,cam);
+    return canvas.toDataURL('image/webp',.9)
+  }finally{
+    items.forEach((it,i)=>it.mesh.visible=sv.vis[i]);ground.visible=sv.gv;skel.visible=sv.sk;
+    selectClip(an.name);AN.t=an.t;AN.playing=an.playing;syncPlay();AN.dirty=true;
+    cam.fov=sv.fov;cam.up.set(0,1,0);cam.position.copy(sv.pos);ctl.target.copy(sv.t);ctl.autoRotate=sv.spin;scene.background=sv.bg;renderer.setClearColor(sv.cc,sv.ca);renderer.setPixelRatio(sv.pr);resize();ctl.update()}}
+function setThumb(k,url){THUMBS[k]=url;try{localStorage.setItem(THUMB_KEY,JSON.stringify(THUMBS))}catch(e){}
+  for(const b of document.querySelectorAll('.pick button[data-k="'+k+'"]')){const im=new Image();im.alt='';im.src=url;const x=b.querySelector('.noimg');if(x)x.replaceWith(im);else if(b.dataset.live)b.querySelector('img').src=url;b.dataset.live=1}}
+const nextFrames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+async function thumbsAfterLoad(base,cap,swap){
+  const jobs=swap?[[cap+'Cap',true]]:[[base,false],[base+'Cap',true]];
+  const todo=jobs.filter(([k])=>thumbNeeded(k));if(!todo.length)return;
+  await nextFrames();
+  for(const [k,close] of todo){try{setThumb(k,snapThumb(close))}catch(e){console.warn('thumbnail',k,e)}}}
 // Custom outfits: listed after the game's own, and kept in the pickers even without a thumbnail in img/
 const CUSTOM_OUTFITS=["MarioBaconFearMC","MarioKarateman","MarioKirby","MarioOnijuiku","MarioSecretDev","MarioSmallAntMom",
   "MarioArmorWestern","MarioBandman","MarioBatter","MarioConductor","MarioDot3d","MarioHariet","MarioRacer","MarioRango","MarioSanta","MarioSatellite","MarioSpewart","MarioSunshine","MarioTopper","MarioZombie"];
@@ -1951,7 +2021,23 @@ async function initFolder(){
   if(!FOLDER.groups.size)ofNote('The outfits folder has no outfit .szs files.');
   else if(FOLDER.groups.has('Mario')){list.value='Mario';list.dispatchEvent(new Event('change'))} // auto-load the regular Mario outfit
 }
-initFolder().then(buildPickers);
+initFolder().then(buildPickers).then(()=>{$('thumbgen').hidden=false});
+{const az=$('thumbaz');try{const v=localStorage.getItem('smoThumbAz3');if(v!==null)az.value=v}catch(e){}
+  az.oninput=()=>{$('thumbazOut').textContent=az.value+'°'};az.oninput();
+  az.onchange=()=>{try{localStorage.setItem('smoThumbAz3',az.value)}catch(e){}
+    for(const k of Object.keys(THUMBS))if(!/Cap$/.test(k))delete THUMBS[k]; // body pictures are redone at the new angle
+    try{localStorage.setItem(THUMB_KEY,JSON.stringify(THUMBS))}catch(e){}
+    $('thumbgen').textContent='Regenerate thumbnails (angle '+az.value+'°)'}}
+// Loads each outfit / cap that still has no picture, one after the other, and photographs it
+$('thumbgen').onclick=async()=>{
+  if(OF.busy)return;const btn=$('thumbgen'),prev=[$('oflist').value,$('capsel').value];btn.disabled=true;
+  const jobs=[];
+  for(const o of $('oflist').options)if(o.value&&(thumbNeeded(o.value)||thumbNeeded(o.value+'Cap')))jobs.push([o.value,'']);
+  for(const o of $('capsel').options)if(o.value&&thumbNeeded(o.value+'Cap')&&!jobs.some(j=>j[0]===o.value))jobs.push([FOLDER.groups.has('Mario')?'Mario':o.value,o.value]);
+  let i=0;
+  for(const [b,c] of jobs){btn.textContent='Thumbnails '+(++i)+' / '+jobs.length+'…';$('oflist').value=b;$('capsel').value=c;await loadChosen()}
+  $('oflist').value=prev[0];$('capsel').value=prev[1];if(jobs.length)await loadChosen();
+  btn.textContent=jobs.length?'Done · generate missing thumbnails':'No missing thumbnails';btn.disabled=false};
 
 // Rail tabs
 document.querySelectorAll('.tabs [data-tab]').forEach(t=>t.onclick=()=>{
@@ -1965,12 +2051,13 @@ function buildPickers(){
   const make=(sel,box,suffix,noneLabel)=>{
     box.innerHTML='';
     for(const o of sel.options){
-      const b=document.createElement('button');b.type='button';b.dataset.v=o.value;b.title=o.text;
+      const b=document.createElement('button');b.type='button';b.dataset.v=o.value;b.dataset.k=o.value+suffix;b.title=o.text;
       if(!o.value){b.className='none';b.textContent=noneLabel}
       else{
-        const im=new Image();im.src='img/'+o.value+suffix+'.png';im.alt='';im.loading='lazy';im.decoding='async';
+        const im=new Image();im.src='img/'+o.value+suffix+'.png';im.alt='';im.loading=CUSTOM.has(o.value)?'eager':'lazy';im.decoding='async';
         im.onerror=()=>{ // no thumbnail = that outfit/cap does not exist: drop the tile and its option (custom ones get a placeholder instead)
           if(!CUSTOM.has(o.value)){b.remove();o.remove();return}
+          if(THUMBS[b.dataset.k]){im.onerror=null;im.src=THUMBS[b.dataset.k];b.dataset.live=1;return}
           const ph=document.createElement('i');ph.className='noimg';ph.textContent=t.textContent.charAt(0);im.replaceWith(ph)};
         const t=document.createElement('span');t.textContent=o.text.replace(' (original files)','').replace(' (original cap)','');
         b.append(im,t);
@@ -1986,7 +2073,16 @@ function buildPickers(){
     for(const b of box.children)b.setAttribute('aria-pressed',String(b.dataset.v===sel.value))}
     const bo=$('oflist').selectedOptions[0],co=$('capsel').selectedOptions[0];
     const cur=(bo&&bo.value?bo.text.replace(' (original files)',''):'No outfit')+(co&&co.value&&co.value!==$('oflist').value?' · '+co.text.replace(' (original cap)','')+' cap':'');
-    if($('pickCur').textContent!==cur)$('pickCur').textContent=cur};
+    if($('pickCur').textContent!==cur)$('pickCur').textContent=cur;
+    const t=pickedTile();$('pickDl').disabled=!t;$('pickDl').textContent=t?'Download '+(t.box.id==='pickCap'?'cap':'outfit')+' picture':'Download picture'};
+  // The picture of the selected tile in whichever grid is showing (the game's img/ file or the viewer's own live render), saved as PNG
+  function pickedTile(){const box=$('pickCap').hidden?$('pickBody'):$('pickCap'),b=box.querySelector('button[aria-pressed="true"]'),im=b&&b.querySelector('img');
+    return im&&im.src&&im.naturalWidth?{box,b,im}:null}
+  $('pickDl').onclick=async()=>{const t=pickedTile();if(!t)return;
+    const name=(t.b.dataset.k||'outfit')+'.png',save=(href,rev)=>{const a=document.createElement('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();if(rev)setTimeout(()=>URL.revokeObjectURL(href),4000)};
+    try{const c=document.createElement('canvas');c.width=t.im.naturalWidth;c.height=t.im.naturalHeight;c.getContext('2d').drawImage(t.im,0,0);
+      const bl=await new Promise(r=>c.toBlob(r,'image/png'));if(!bl)throw 0;save(URL.createObjectURL(bl),true)}
+    catch(e){save(t.im.src)}}; // canvas blocked (e.g. opened from file://): download the source file as it is
   document.querySelectorAll('.subseg [data-sub]').forEach(t=>t.onclick=()=>{
     document.querySelectorAll('.subseg [data-sub]').forEach(x=>x.setAttribute('aria-pressed',String(x===t)));
     $('pickBody').hidden=t.dataset.sub!=='body';$('pickCap').hidden=t.dataset.sub!=='cap'});
