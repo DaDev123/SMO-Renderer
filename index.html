@@ -78,6 +78,17 @@ window.SZS=(()=>{
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:14px/1.45 var(--body);overflow:hidden}
 button,select,input{font:inherit;color:inherit}
+
+/* Marios tab */
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg3 button,.chips button{background:#232733;border:1px solid var(--line);border-radius:6px;padding:7px 4px;cursor:pointer;text-align:center}
+.seg3 button:hover,.chips button:hover{border-color:#444b5c}
+.seg3 button[aria-pressed="true"],.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.seg3 button:disabled,.btn:disabled{opacity:.45;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chips button{padding:5px 10px;font-size:13px}
+.mmnote{color:var(--mute);font-size:12px;margin:8px 0 0;min-height:1.4em}
+.row output{color:var(--mute);font-variant-numeric:tabular-nums;font-size:12px}
+.row.nowrap label{white-space:nowrap}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap"></noscript>
@@ -184,8 +195,8 @@ input[type="search"]::placeholder{color:var(--mute)}
 
 /* Cleaner rail: tabs + panes */
 .rail{padding:0;gap:0}
-.tabs{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-.tabs button{background:none;border:0;border-radius:6px;padding:7px 2px;cursor:pointer;color:var(--mute);font:600 12px var(--display);letter-spacing:.04em;text-transform:uppercase}
+.tabs{position:sticky;top:0;z-index:2;display:flex;gap:2px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tabs button{flex:1 1 auto;background:none;border:0;border-radius:6px;padding:7px 4px;cursor:pointer;color:var(--mute);font:600 11px var(--display);letter-spacing:.02em;text-transform:uppercase}
 .tabs button:hover{color:var(--text);background:#232733}
 .tabs button[aria-selected="true"]{background:#232733;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
 .pane{padding:14px 16px 24px;display:flex;flex-direction:column;gap:16px}
@@ -251,6 +262,7 @@ details.adv select{margin-top:6px}
     <nav class="tabs" role="tablist" aria-label="Panels">
       <button role="tab" data-tab="outfit" aria-selected="true">Outfit</button>
       <button role="tab" data-tab="anim" aria-selected="false">Animation</button>
+      <button role="tab" data-tab="marios" aria-selected="false">Marios</button>
       <button role="tab" data-tab="scene" aria-selected="false">Scene</button>
       <button role="tab" data-tab="inspect" aria-selected="false">Inspect</button>
     </nav>
@@ -300,6 +312,46 @@ details.adv select{margin-top:6px}
           <select id="aesel" aria-label="Eye clip"><option value="">Eye clip: automatic (matches the animation)</option></select>
           <p class="note" id="aenote"></p>
         </details>
+      </section>
+    </div>
+
+    <div class="pane" data-pane="marios" hidden>
+      <section><h2>Marios <span id="mmCount" style="font-weight:400;letter-spacing:0;text-transform:none"></span></h2>
+        <div class="chips" id="mmList"></div>
+        <div class="seg3"><button id="mmAdd">Add</button><button id="mmDup">Duplicate</button><button id="mmDel">Remove</button></div>
+        <p class="mmnote">Click a Mario in the view to select him. New Marios copy Mario 1 until you give them their own outfit or animation. Keys: W move, E rotate, R scale, Delete remove.</p>
+              </section>
+      <section><h2>Selected Mario</h2>
+        <div class="seg3" id="mmTools"><button data-t="translate" aria-pressed="true">Move</button><button data-t="rotate" aria-pressed="false">Rotate</button><button data-t="scale" aria-pressed="false">Scale</button></div>
+        <div class="row"><label for="mmSnap">Snap (10 units, 15°, 0.1×)</label><input type="checkbox" id="mmSnap"></div>
+        <div class="row"><label for="mmLocal">Gizmo follows his own axes</label><input type="checkbox" id="mmLocal"></div>
+        <div class="row"><label for="mmGizmo">Show gizmo</label><input type="checkbox" id="mmGizmo" checked></div>
+        <div class="row"><label for="mmX">Left / right <output id="mmXo"></output></label><input type="range" id="mmX" min="-600" max="600" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmZ">Forward / back <output id="mmZo"></output></label><input type="range" id="mmZ" min="-600" max="600" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmY">Height <output id="mmYo"></output></label><input type="range" id="mmY" min="-100" max="400" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmRY">Turn <output id="mmRYo"></output></label><input type="range" id="mmRY" min="-180" max="180" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmRX">Tilt forward <output id="mmRXo"></output></label><input type="range" id="mmRX" min="-180" max="180" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmRZ">Tilt sideways <output id="mmRZo"></output></label><input type="range" id="mmRZ" min="-180" max="180" step="1" value="0" disabled></div>
+        <div class="row"><label for="mmS">Size <output id="mmSo"></output></label><input type="range" id="mmS" min="0.2" max="4" step="0.01" value="1" disabled></div>
+        <div class="seg3" style="margin-top:8px"><button id="mmReset">Stand up</button><button id="mmFocus">Focus</button><button id="mmFrame">Frame all</button></div>
+      </section>
+      <section id="mmOwnSec" hidden><h2>Outfit and animation</h2>
+        <div id="mmPrimaryNote" hidden>
+          <p class="mmnote" style="margin-top:0">Mario 1 is controlled from the Outfit and Animation tabs.</p>
+          <div class="seg3" style="grid-template-columns:repeat(2,1fr)"><button id="mmGoOutfit">Outfit tab</button><button id="mmGoAnim">Animation tab</button></div>
+        </div>
+        <div id="mmOwnCtl">
+          <div class="lh" style="margin-top:0">Outfit</div><select id="mmOutfit" aria-label="Outfit of the selected Mario"><option value="">Same as Mario 1</option></select>
+          <div class="lh">Cap</div><select id="mmCap" aria-label="Cap of the selected Mario"><option value="">Cap: from the outfit</option></select>
+          <div class="lh">Animation</div><select id="mmAnim" aria-label="Animation of the selected Mario"><option value="">Same as Mario 1</option></select>
+          <div class="row"><label for="mmSpeed">Speed</label><select id="mmSpeed" style="width:auto"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+          <div class="row"><label for="mmPlay">Playing</label><input type="checkbox" id="mmPlay" checked></div>
+          <p class="mmnote" id="mmStatus" role="status" aria-live="polite"></p>
+          <p class="mmnote">Choosing an outfit or an animation gives this Mario his own copy of the model, which costs some speed for every Mario that has one. Picking an outfit takes a moment: the viewer loads it, copies it, then puts Mario 1's outfit back.</p>
+        </div>
+      </section>
+      <section><h2>Arrange all</h2>
+        <div class="seg3"><button id="mmLine">Line</button><button id="mmGrid">Grid</button><button id="mmCircle">Circle</button></div>
       </section>
     </div>
 
@@ -357,6 +409,7 @@ details.adv select{margin-top:6px}
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const D=JSON.parse(document.getElementById('data').textContent);
 const bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
@@ -1836,7 +1889,7 @@ const LIDSHELL=/^Eyelid(_closed_|_open_|Close|Open|(Left|Right)$)/i;
 async function loadOutfitFiles(list,opts){
   const anims=[...list].filter(f=>ANIMFILE.test(f.name));if(anims.length){await loadAnimFiles(anims);list=[...list].filter(f=>!/^PlayerAnimation/i.test(f.name));if(!list.length)return}
   const files=[...list].filter(f=>/\.szs$/i.test(f.name)).sort((a,b)=>a.name<b.name?-1:1);
-  if(OF.busy)return;if(!files.length){ofNote('No .szs files in that selection.');return}
+  if(OF.busy)return;if(!window.__mmSwap&&files.length)OF.last=[files,opts];if(!files.length){ofNote('No .szs files in that selection.');return}
   OF.busy=true;$('offile').disabled=true;ofNote('Reading '+files.length+' file'+(files.length>1?'s':'')+'…');
   try{
     const data={},bad=[];
@@ -2217,7 +2270,273 @@ async function recordAnim(){
     for(const id of ['recFmt','recFps','recQ','shotSave'])$(id).disabled=false}}
 $('recGo').onclick=recordAnim;
 
-renderer.setAnimationLoop(()=>{animTick();ctl.update();
+// ===================== Marios: several copies of the model you can move, rotate and scale, each with its own outfit and animation =====================
+// A new Mario is "linked": light proxy meshes that point at Mario 1's geometry, so he wears and plays whatever Mario 1 does.
+// Picking an outfit or an animation for him makes him "own": his meshes are copies of the skinned geometry (captured from the viewer's current state),
+// and every frame the viewer's own pose and skinning code runs once more for him, with his clip, his cloth joints and his meshes swapped in for a moment.
+// Each Mario owns an invisible handle (position = the middle of his body, rotation, uniform scale) that the gizmo and the sliders edit.
+const MM=(()=>{
+  const PIV=new THREE.Vector3(0,78,0),MAX=24,D2R=Math.PI/180,
+    tmpM=new THREE.Matrix4(),tmpV=new THREE.Vector3(),tmpQ=new THREE.Quaternion();
+  const ANK=['cur','name','t','playing','root','hands','face','eyes','lidAuto','fb','eb','en'];
+  const list=[];let sel=null,nextN=1,gizmoOn=true,tool='translate',busy=false,lastT=performance.now();
+  const hitGeo=new THREE.CylinderGeometry(46,46,150,14),hitMat=new THREE.MeshBasicMaterial({visible:false});
+  root.matrixAutoUpdate=false;skel.matrixAutoUpdate=false;ground.scale.set(2.5,2.5,1);
+  const tc=new TransformControls(cam,canvas);tc.size=.8;scene.add(tc);
+  tc.addEventListener('dragging-changed',e=>{ctl.enabled=!e.value});
+  tc.addEventListener('objectChange',()=>onGizmo());
+  const ring=new THREE.Mesh(new THREE.RingGeometry(50,56,64).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x4da3ff,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
+  ring.renderOrder=5;ring.visible=false;scene.add(ring);
+  const status=t=>{$('mmStatus').textContent=t};
+
+  function make(group,primary,name){
+    const h=new THREE.Object3D();h.rotation.order='YXZ';h.position.copy(PIV);scene.add(h);
+    const hit=new THREE.Mesh(hitGeo,hitMat);hit.position.y=75;hit.userData.hit=true;group.add(hit);
+    const inst={n:nextN++,name,h,group,hit,primary,proxies:new Map(),s:1,cfg:{base:'',cap:'',anim:'',speed:1,playing:true},mode:'linked',own:null};list.push(inst);return inst}
+  const primary=make(root,true,'Mario 1');
+
+  // ---- linked Marios: proxies of Mario 1's meshes
+  function syncProxies(inst){
+    const seen=new Set();
+    for(const src of root.children){
+      if(!src.isMesh||src.userData.hit)continue;seen.add(src);
+      let p=inst.proxies.get(src);
+      if(!p){p=new THREE.Mesh(src.geometry,src.material);p.frustumCulled=false;inst.group.add(p);inst.proxies.set(src,p)}
+      if(p.geometry!==src.geometry)p.geometry=src.geometry;
+      p.material=src.material;p.visible=src.visible;p.castShadow=src.castShadow;p.receiveShadow=src.receiveShadow;p.renderOrder=src.renderOrder;
+      p.position.copy(src.position);p.quaternion.copy(src.quaternion);p.scale.copy(src.scale)}
+    for(const [src,p] of inst.proxies)if(!seen.has(src)){inst.group.remove(p);inst.proxies.delete(src)}}
+
+  // ---- own Marios: copies of the skinned meshes, posed with the viewer's own code
+  const newAn=()=>({cur:null,name:'',t:0,playing:true,speed:1,loop:true,root:false,hands:AN.hands,face:AN.face,eyes:AN.eyes,lidAuto:AN.lidAuto,fb:[],eb:[],en:''});
+  function dropOwn(inst){
+    if(!inst.own)return;
+    for(const c of inst.own.items){inst.group.remove(c.mesh);c.mesh.geometry.dispose()}
+    inst.own=null}
+  function toLinked(inst){dropOwn(inst);inst.mode='linked'}
+  function captureEngine(inst){ // copy what the viewer holds right now (its meshes, cloth joints, pupils) into this Mario
+    const keep=inst.own&&inst.own.an;dropOwn(inst);
+    for(const [,p] of inst.proxies)inst.group.remove(p);inst.proxies.clear();
+    const map=new Map(),its=[];
+    for(const it of items){
+      const g=it.mesh.geometry,ng=new THREE.BufferGeometry();
+      for(const k in g.attributes){const a=g.attributes[k];ng.setAttribute(k,(k==='position'||k==='normal'||k==='uv')?new THREE.BufferAttribute(a.array.slice(),a.itemSize):a)}
+      if(g.index)ng.setIndex(g.index);
+      const mesh=new THREE.Mesh(ng,it.mesh.material);
+      mesh.frustumCulled=false;mesh.castShadow=it.mesh.castShadow;mesh.receiveShadow=it.mesh.receiveShadow;mesh.visible=it.mesh.visible;mesh.renderOrder=it.mesh.renderOrder;
+      const c=Object.assign({},it,{mesh,wire:null,mm:mats[it.s.mat]||null});
+      map.set(it,c);its.push(c);inst.group.add(mesh)}
+    inst.own={items:its,vj:VJ.slice(),pup:PUPM.map(p=>map.get(p.it)||p.it),an:keep||newAn(),fixed:false,src:OF.items,srcLen:OF.items.length,force:true,sig:null};
+    inst.mode='own'}
+  function selectAnim(inst,name){
+    const a=inst.own.an;inst.own.force=true;
+    if(!name||name==='__t'){Object.assign(a,{cur:null,name:'',t:0,fb:[],eb:[],en:''});return}
+    const clip=AN.byName.get(name);if(!clip)return;
+    let c=AN.cache.get(name);if(!c){c=decodeClip(clip);AN.cache.set(name,c)}
+    const fn=pickClip(AN.faceClips,name),fe=AN.faceClips.get(fn);let fb=[];
+    if(fe){fb=AN.fcache.get(fn);if(!fb){fb=decodeFace(fe);AN.fcache.set(fn,fb)}}
+    const en=pickClip(AN.eyeClips,name),ee=AN.eyeClips.get(en);let eb=[];
+    if(ee){eb=AN.ecache.get(en);if(!eb){eb=decodeEye(ee);AN.ecache.set(en,eb)}}
+    Object.assign(a,{cur:c,name,t:0,fb,eb,en:ee?en:'',playing:inst.cfg.playing,speed:inst.cfg.speed})}
+  function poseOwn(inst,a){
+    const o=inst.own,sI=items.slice(),sV=VJ.slice(),sP=PUPM.map(p=>p.it),sA={};
+    for(const k of ANK){sA[k]=AN[k];AN[k]=a[k]}
+    items.length=0;items.push(...o.items);VJ.length=0;VJ.push(...o.vj);PUPM.forEach((p,i)=>{p.it=o.pup[i]||p.it});
+    try{
+      pupAt();
+      if(!AN.cur){for(const it of items){const g=it.mesh.geometry;g.attributes.position.array.set(it.p0);g.attributes.normal.array.set(it.n0);g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true}}
+      else{poseAt(AN.cur,AN.t);
+        for(const it of items){if(it.eyeSkin)skinBody(it,it.ej,it.ew,EJMAP);else if(it.faceSkin)skinBody(it,it.fj,it.fw,FJMAP);else if(it.skinned)skinBody(it);else skinRigid(it)}}
+    }finally{
+      for(const k of ANK)AN[k]=sA[k];
+      items.length=0;items.push(...sI);VJ.length=0;VJ.push(...sV);PUPM.forEach((p,i)=>{p.it=sP[i]})}}
+  function tickOwn(inst,dt){
+    let o=inst.own;if(!o)return;
+    if(!o.fixed&&!OF.busy&&!busy&&(OF.items!==o.src||OF.items.length!==o.srcLen)){captureEngine(inst);o=inst.own} // he follows Mario 1's outfit: Mario 1 changed it
+    const follow=inst.cfg.anim==='',a=follow?AN:o.an;let dirty=o.force;o.force=false;
+    if(!follow&&a.cur&&a.playing){a.t+=dt*FPS*a.speed;const T=a.cur.frames;if(a.t>=T){if(a.loop)a.t%=T;else{a.t=T;a.playing=false}}dirty=true}
+    if(follow){const sig=[AN.cur,AN.t,AN.fb,AN.eb,AN.hands,AN.face,AN.eyes,AN.root];if(!o.sig||sig.some((v,i)=>v!==o.sig[i])){o.sig=sig;dirty=true}}
+    if(dirty)poseOwn(inst,a);
+    for(const c of o.items){const m=c.mm;if(m)c.mesh.material=mode==='pbr'?m.pbr:mode==='albedo'?m.albedo:mode==='normal'?nmat:mode==='uv'?uvmat:wmat}}
+
+  // ---- outfits for a Mario: load it into the viewer, copy it, then put Mario 1's own outfit back
+  async function gather(base,cap){ // the files of an outfit (and cap), exactly as the Outfit tab picks them
+    const swap=!!cap&&cap!==base;let queue=[...FOLDER.groups.get(base)];
+    if(swap)queue=queue.filter(n=>n!==base+'Head.szs');
+    const got=new Map();
+    if(swap)for(const n of [cap+'Head.szs',cap+'HeadTexture.szs'])if(FOLDER.files.includes(n))queue.push(n);
+    while(queue.length){const batch=[...new Set(queue.splice(0))].filter(n=>!got.has(n));
+      for(const f of await Promise.all(batch.map(folderFetch))){got.set(f.name,f);
+        for(const n of await outfitNeeds(f))if(FOLDER.files.includes(n)&&!got.has(n)&&!(swap&&n===base+'Head.szs'))queue.push(n)}}
+    if(!swap&&base!=='MarioBone'&&![...got.keys()].some(n=>n===base+'Head.szs'))
+      for(const n of ['MarioHead.szs','MarioHeadTexture.szs'])if(FOLDER.files.includes(n)&&!got.has(n))got.set(n,await folderFetch(n));
+    return{files:[...got.values()],opts:swap?{head:cap+'Head'}:{}}}
+  async function swapLoad(inst){
+    const {base,cap}=inst.cfg;
+    if(busy||OF.busy){status('An outfit is already loading. Try again in a moment.');return false}
+    if(!FOLDER.groups.has(base)){status('That outfit is not in the outfits folder.');return false}
+    busy=true;window.__mmSwap=true;ownUI();let ok=false;
+    const prev=OF.items.length?OF.last:null;root.visible=false; // Mario 1 is hidden while the viewer borrows his meshes
+    try{
+      status('Downloading '+outfitLabel(base)+(cap&&cap!==base?' + '+outfitLabel(cap)+' cap':'')+'…');
+      const g=await gather(base,cap);status('Loading…');
+      await loadOutfitFiles(g.files,g.opts);
+      if(!OF.items.length)throw new Error('the files did not load');
+      captureEngine(inst);inst.own.fixed=true;ok=true;status('')}
+    catch(e){console.warn(e);status('Could not load that outfit: '+e.message)}
+    finally{
+      try{status(ok?'Putting Mario 1 back…':$('mmStatus').textContent);
+        if(prev)await loadOutfitFiles(...prev);else{ofClear();ofRefresh();ofNote('')}}catch(e){console.warn(e)}
+      if(ok)status('');
+      window.__mmSwap=false;root.visible=true;busy=false;ownUI()}
+    return ok}
+  async function applyCfg(inst,what){
+    const c=inst.cfg,wasOwn=inst.mode==='own';
+    if(what==='outfit'&&c.base){if(!await swapLoad(inst)){c.base='';c.cap=''}}
+    if(!c.base&&c.anim===''){toLinked(inst)}
+    else{
+      if(inst.mode!=='own'||(what==='outfit'&&!c.base))captureEngine(inst); // no outfit of his own: he copies Mario 1's current one
+      inst.own.fixed=!!c.base;
+      if(c.anim!==''&&(what==='anim'||!wasOwn))selectAnim(inst,c.anim);
+      inst.own.an.speed=c.speed;inst.own.an.playing=c.playing}
+    refresh()}
+
+  // ---- placing
+  const setUpright=(inst,x,z,yaw=0,s=inst.s)=>{inst.s=s;inst.h.scale.setScalar(s);inst.h.rotation.set(0,yaw,0);inst.h.position.set(x,PIV.y*s,z)};
+  function add(from){
+    if(list.length>=MAX){status(`Up to ${MAX} Marios.`);return}
+    const g=new THREE.Group();g.matrixAutoUpdate=false;scene.add(g);
+    const inst=make(g,false,'Mario '+nextN),n=list.length-1;
+    if(from){inst.h.quaternion.copy(from.h.quaternion);inst.s=from.s;inst.h.scale.copy(from.h.scale);inst.h.position.copy(from.h.position);
+      tmpV.setFromMatrixColumn(cam.matrixWorld,0);tmpV.y=0;if(tmpV.lengthSq()<1e-6)tmpV.set(1,0,0);tmpV.normalize().multiplyScalar(90*from.s);inst.h.position.add(tmpV);
+      if(!from.primary){inst.cfg={...from.cfg};if(inst.cfg.base)applyCfg(inst,'outfit');else if(inst.cfg.anim!=='')applyCfg(inst,'anim')}}
+    else setUpright(inst,Math.ceil(n/2)*90*(n%2?1:-1),0);
+    select(inst);return inst}
+  function remove(inst){
+    if(!inst||inst.primary||busy)return;
+    if(sel===inst)select(null);
+    dropOwn(inst);scene.remove(inst.group);scene.remove(inst.h);list.splice(list.indexOf(inst),1);refresh()}
+  function arrange(kind){
+    const n=list.length;
+    list.forEach((inst,i)=>{
+      if(kind==='line')setUpright(inst,(i-(n-1)/2)*100,0);
+      else if(kind==='grid'){const cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols),c=i%cols,r=Math.floor(i/cols);setUpright(inst,(c-(cols-1)/2)*100,((rows-1)/2-r)*100)}
+      else{const R=n<2?0:Math.max(80,n*100/(2*Math.PI)),a=2*Math.PI*i/n;setUpright(inst,R*Math.sin(a),R*Math.cos(a),n<2?0:a+Math.PI)}});
+    refresh()}
+  function frameAll(){
+    const c=new THREE.Vector3();let r=0;list.forEach(i=>c.add(i.h.position));c.divideScalar(list.length);
+    list.forEach(i=>{r=Math.max(r,Math.hypot(i.h.position.x-c.x,i.h.position.z-c.z)+90*i.s)});
+    const half=Math.min(cam.fov,2*Math.atan(Math.tan(cam.fov*D2R/2)*cam.aspect)/D2R)*D2R/2,d=Math.max(330,r/Math.tan(half)*1.15+40);
+    const dir=cam.position.clone().sub(ctl.target);if(dir.lengthSq()<1)dir.set(0,0,1);dir.normalize();
+    ctl.target.set(c.x,78,c.z);cam.position.copy(ctl.target).addScaledVector(dir,d);ctl.update()}
+  function focus(inst){if(!inst)return;const dir=cam.position.clone().sub(ctl.target).normalize(),d=Math.max(250,330*inst.s);
+    ctl.target.set(inst.h.position.x,inst.h.position.y+20*inst.s,inst.h.position.z);cam.position.copy(ctl.target).addScaledVector(dir,d);ctl.update()}
+
+  // ---- selection and the gizmo
+  function select(inst){sel=inst||null;if(sel)tc.attach(sel.h);else tc.detach();refresh()}
+  function onGizmo(){
+    const i=sel;if(!i)return;const h=i.h;
+    if(tool==='scale'){const v=[h.scale.x,h.scale.y,h.scale.z],d=v.map(x=>Math.abs(x-i.s)),ns=Math.min(6,Math.max(.1,v[d.indexOf(Math.max(...d))]));h.scale.setScalar(ns)}
+    const s=h.scale.x;
+    if(s!==i.s){tmpV.copy(PIV).applyQuaternion(h.quaternion).multiplyScalar(s-i.s);h.position.add(tmpV);i.s=s} // scaling keeps his feet where they were
+    sliders()}
+  $('mmTools').querySelectorAll('button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+  function setTool(t){tool=t;tc.setMode(t);$('mmTools').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)))}
+  $('mmLocal').onchange=e=>tc.setSpace(e.target.checked?'local':'world');
+  $('mmSnap').onchange=e=>{const on=e.target.checked;tc.setTranslationSnap(on?10:null);tc.setRotationSnap(on?15*D2R:null);tc.setScaleSnap(on?.1:null)};
+  $('mmGizmo').onchange=e=>{gizmoOn=e.target.checked};
+
+  // ---- clicking a Mario in the view selects him; clicking empty space clears the selection
+  const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
+  canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,g:tc.visible&&tc.axis!==null}});
+  canvas.addEventListener('pointerup',e=>{
+    const d=down;down=null;if(!d||d.g||e.button!==0||tc.dragging||Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)return;
+    const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
+    ray.setFromCamera(ndc,cam);const hit=ray.intersectObjects(list.map(i=>i.hit),false)[0];
+    select(hit?list.find(i=>i.hit===hit.object):null)});
+  addEventListener('keydown',e=>{
+    const t=e.target,tag=t&&t.tagName;if(e.ctrlKey||e.metaKey||e.altKey||tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
+    if(!sel)return;
+    const k=e.key.toLowerCase();
+    if(k==='w')setTool('translate');else if(k==='e')setTool('rotate');else if(k==='r')setTool('scale');
+    else if((e.key==='Delete'||e.key==='Backspace')&&!sel.primary){e.preventDefault();remove(sel)}
+    else if(k==='escape')select(null)});
+
+  // ---- panel
+  const S={X:$('mmX'),Y:$('mmY'),Z:$('mmZ'),RX:$('mmRX'),RY:$('mmRY'),RZ:$('mmRZ'),S:$('mmS')};
+  const OUT={X:'mmXo',Y:'mmYo',Z:'mmZo',RX:'mmRXo',RY:'mmRYo',RZ:'mmRZo',S:'mmSo'};
+  function sliders(){
+    const i=sel;for(const k in S)S[k].disabled=!i;if(!i)return;
+    const h=i.h,v={X:h.position.x,Z:h.position.z,Y:h.position.y-PIV.y*i.s,RX:h.rotation.x/D2R,RY:h.rotation.y/D2R,RZ:h.rotation.z/D2R,S:i.s};
+    for(const k in S){S[k].value=v[k];$(OUT[k]).textContent=k==='S'?v[k].toFixed(2)+'×':Math.round(v[k])+(k[0]==='R'?'°':'')}}
+  function fromSliders(){
+    const i=sel;if(!i)return;const h=i.h,s=+S.S.value;
+    h.rotation.set(+S.RX.value*D2R,+S.RY.value*D2R,+S.RZ.value*D2R);i.s=s;h.scale.setScalar(s);
+    h.position.set(+S.X.value,+S.Y.value+PIV.y*s,+S.Z.value);sliders()}
+  for(const k in S)S[k].oninput=fromSliders;
+
+  // outfit / cap / animation pickers of the selected Mario (Mario 1 keeps using the Outfit and Animation tabs)
+  const fill=(el,rows)=>{el.replaceChildren(...rows.map(([v,t])=>new Option(t,v)))};
+  function fillOpts(){
+    const g=FOLDER.groups,key=g.size+'|'+FOLDER.files.length;
+    if(g.size&&fillOpts.k!==key){fillOpts.k=key;
+      let names=[...g.keys()];const wl=names.filter(k=>OUTFIT_WHITELIST.includes(k));if(wl.length)names=wl;
+      names.sort((a,b)=>a==='Mario'?-1:b==='Mario'?1:outfitLabel(a).localeCompare(outfitLabel(b)));
+      fill($('mmOutfit'),[['','Same as Mario 1'],...names.map(n=>[n,outfitLabel(n)])]);
+      fill($('mmCap'),[['','Cap: from the outfit'],...names.filter(n=>FOLDER.files.includes(n+'Head.szs')).map(n=>[n,outfitLabel(n)])]);fillOpts.done=false}
+    if(AN.clips.length!==fillOpts.a){fillOpts.a=AN.clips.length;
+      fill($('mmAnim'),[['','Same as Mario 1'],['__t','T-pose (bind pose)'],...AN.clips.filter(c=>c.off>=0).map(c=>[c.name,c.name])]);fillOpts.done=false}
+    return true}
+  function ownUI(){
+    const i=sel;$('mmOwnSec').hidden=!i;if(!i)return;
+    $('mmPrimaryNote').hidden=!i.primary;$('mmOwnCtl').hidden=i.primary;if(i.primary)return;
+    fillOpts();
+    $('mmOutfit').value=i.cfg.base;$('mmCap').value=i.cfg.cap;$('mmAnim').value=i.cfg.anim;$('mmSpeed').value=String(i.cfg.speed);$('mmPlay').checked=i.cfg.playing;
+    for(const id of ['mmOutfit','mmAnim','mmSpeed','mmPlay'])$(id).disabled=busy;$('mmCap').disabled=busy||!i.cfg.base;
+    $('mmOutfit').disabled=busy||!FOLDER.groups.size;$('mmAnim').disabled=busy||!AN.clips.length}
+  $('mmOutfit').onchange=()=>{const i=sel;if(!i||i.primary||busy)return;i.cfg.base=$('mmOutfit').value;if(!i.cfg.base)i.cfg.cap='';applyCfg(i,'outfit')};
+  $('mmCap').onchange=()=>{const i=sel;if(!i||i.primary||busy||!i.cfg.base)return;i.cfg.cap=$('mmCap').value;applyCfg(i,'outfit')};
+  $('mmAnim').onchange=()=>{const i=sel;if(!i||i.primary||busy)return;i.cfg.anim=$('mmAnim').value;applyCfg(i,'anim')};
+  $('mmSpeed').onchange=()=>{const i=sel;if(!i||i.primary)return;i.cfg.speed=+$('mmSpeed').value;if(i.own)i.own.an.speed=i.cfg.speed};
+  $('mmPlay').onchange=()=>{const i=sel;if(!i||i.primary)return;i.cfg.playing=$('mmPlay').checked;if(i.own)i.own.an.playing=i.cfg.playing};
+  $('mmGoOutfit').onclick=()=>document.querySelector('.tabs [data-tab="outfit"]').click();
+  $('mmGoAnim').onclick=()=>document.querySelector('.tabs [data-tab="anim"]').click();
+  document.querySelector('.tabs [data-tab="marios"]').addEventListener('click',ownUI);
+  setInterval(()=>{if(sel&&!sel.primary&&!busy){const a=fillOpts.a,k=fillOpts.k;fillOpts();if(a!==fillOpts.a||k!==fillOpts.k)ownUI()}},800);
+
+  function ui2(){
+    const box=$('mmList');box.replaceChildren(...list.map(i=>{const b=document.createElement('button');b.textContent=i.name;b.setAttribute('aria-pressed',String(i===sel));b.onclick=()=>select(i===sel?null:i);return b}));
+    $('mmCount').textContent=list.length+' of '+MAX;$('mmAdd').disabled=list.length>=MAX;
+    $('mmDup').disabled=!sel||list.length>=MAX;$('mmDel').disabled=!sel||sel.primary;$('mmReset').disabled=!sel;$('mmFocus').disabled=!sel;
+    $('mmFrame').disabled=$('mmLine').disabled=$('mmGrid').disabled=$('mmCircle').disabled=list.length<2}
+  function refresh(){ui2();sliders();ownUI()}
+  $('mmAdd').onclick=()=>add(null);$('mmDup').onclick=()=>add(sel);$('mmDel').onclick=()=>remove(sel);
+  $('mmReset').onclick=()=>{if(sel){const p=sel.h.position;setUpright(sel,p.x,p.z);refresh()}};
+  $('mmFocus').onclick=()=>focus(sel);$('mmFrame').onclick=frameAll;
+  $('mmLine').onclick=()=>{arrange('line');frameAll()};$('mmGrid').onclick=()=>{arrange('grid');frameAll()};$('mmCircle').onclick=()=>{arrange('circle');frameAll()};
+  setTool('translate');refresh();
+
+  // ---- every frame: pose the own Marios, place the models, fit the shadow to the crowd, show or hide the helpers
+  let shR=130;
+  function tick(){
+    const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;
+    let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,big=1;
+    for(const i of list){
+      i.h.updateMatrix();i.group.matrix.copy(i.h.matrix).multiply(tmpM.makeTranslation(-PIV.x,-PIV.y,-PIV.z));i.group.matrixWorldNeedsUpdate=true;
+      if(!i.primary&&!busy){if(i.mode==='own')tickOwn(i,dt);else syncProxies(i)}
+      const p=i.h.position;x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);big=Math.max(big,i.s)}
+    skel.matrix.copy(root.matrix);skel.matrixWorldNeedsUpdate=true;
+    const cx=(x0+x1)/2,cz=(z0+z1)/2,R=Math.max(130,Math.hypot(x1-x0,z1-z0)/2+110*big);
+    key.target.position.set(cx,78,cz);ground.position.x=cx;ground.position.z=cz;
+    if(Math.abs(R-shR)>.5){shR=R;const sc=key.shadow.camera;sc.left=-R;sc.right=R;sc.top=R;sc.bottom=-R;sc.updateProjectionMatrix()}
+    const hide=stage.classList.contains('shooting')||REC.busy;
+    tc.visible=tc.enabled=!!sel&&gizmoOn&&!hide;
+    ring.visible=!!sel&&!hide;
+    if(sel){tmpQ.copy(sel.h.quaternion);tmpV.copy(PIV).multiplyScalar(sel.s).applyQuaternion(tmpQ);
+      ring.position.set(sel.h.position.x-tmpV.x,.4,sel.h.position.z-tmpV.z);ring.scale.setScalar(sel.s)}}
+  return{tick,add,select,list}})();
+
+renderer.setAnimationLoop(()=>{animTick();ctl.update();MM.tick();
   {const D=300,R=Math.PI/180,pl=(az,el)=>{const c=Math.cos(el*R);_lp.set(c*Math.sin(az*R)*D,Math.sin(el*R)*D,c*Math.cos(az*R)*D);if(U.follow)_lp.applyQuaternion(cam.quaternion);return _lp};
    key.position.copy(pl(U.kaz,U.kel)).add(key.target.position);rim.position.copy(pl(U.raz,U.rel))}
   renderer.render(scene,cam)});
