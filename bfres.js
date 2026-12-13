@@ -218,6 +218,7 @@ function parseFmat(r, o, dictName) {
   // shader options (enable_alphamask, enable_base_color_mul_color...)
   const sa = r.u64(o + 0x28);
   mt.options = {};
+  if (sa) { mt.shaderArchive = r.str(r.u64(sa)); mt.shadingModel = r.str(r.u64(sa + 8)); }
   if (sa) { const values = r.u64(sa + 0x30); r.dict(r.u64(sa + 0x38)).forEach((name, i) => { mt.options[name] = r.str(r.u64(values + i * 8)); }); }
   return mt;
 }

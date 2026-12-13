@@ -323,6 +323,8 @@ details.adv select{margin-top:6px}
               </section>
       <section><h2>Selected Mario</h2>
         <div class="seg3" id="mmTools"><button data-t="translate" aria-pressed="true">Move</button><button data-t="rotate" aria-pressed="false">Rotate</button><button data-t="scale" aria-pressed="false">Scale</button></div>
+        <div class="row"><label for="mmVis">Show this Mario (H)</label><input type="checkbox" id="mmVis" checked disabled></div>
+        <div class="seg3" style="grid-template-columns:repeat(2,1fr);margin-bottom:6px"><button id="mmShowAll">Show all</button><button id="mmSolo">Show only this one</button></div>
         <div class="row"><label for="mmSnap">Snap (10 units, 15°, 0.1×)</label><input type="checkbox" id="mmSnap"></div>
         <div class="row"><label for="mmLocal">Gizmo follows his own axes</label><input type="checkbox" id="mmLocal"></div>
         <div class="row"><label for="mmGizmo">Show gizmo</label><input type="checkbox" id="mmGizmo" checked></div>
@@ -372,7 +374,7 @@ details.adv select{margin-top:6px}
         <div id="bonepick" style="margin-top:8px;display:none"><select id="bone" aria-label="Bone"></select></div>
       </section>
       <section><h2>Lighting</h2>
-        <div class="row"><label for="look">Preset</label><select id="look" style="width:170px"><option value="game">Game screenshot match</option><option value="odyssey">Odyssey (soft, bright)</option><option value="studio">Studio (original)</option></select></div>
+        <div class="row"><label for="look">Preset</label><select id="look" style="width:170px"><option value="exact" selected>Game shader math (exact)</option><option value="game">Game screenshot match</option><option value="odyssey">Odyssey (soft, bright)</option><option value="studio">Studio (original)</option></select></div>
         <div class="row"><label for="exp">Brightness</label><input type="range" id="exp" min="0.2" max="2.5" step="0.05" value="1.05"></div>
         <details id="lcp" class="adv"><summary>Light controls</summary><div id="lc"></div><button class="btn" id="lreset" style="width:100%;margin-top:10px">Reset lights to preset</button></details>
       </section>
@@ -967,6 +969,8 @@ function resolveSlots(parts, opts = {}) {
   const bones = p => p.model.skeleton.bones.map(b => b.name);
   const body = list.find(p => p.config.InitCostumeInfoBody) || list.find(p => bones(p).includes('Hip')) || null;
   const own = p => !ORIGINAL_PARTS.includes(p.name); // the outfit's own files win over Mario's originals that were loaded alongside
+  // Mario 64 with another head archive loaded next to its own Mario64Head: the other one is the hat, Mario64Head only supplies the hair under it
+  if (!opts.head && body && /^Mario64(Metal)?$/.test(body.name)) { const hat = list.find(p => p.config.InitCostumeInfoHead && /Head$/.test(p.name) && p.name !== body.name + 'Head'); if (hat) opts = { ...opts, head: hat.name }; }
   // opts.head: use this model as the head/cap even though another outfit's body is loaded (mix & match: Space Suit body + Gunman cap)
   const head = (opts.head && list.find(p => p.name === opts.head)) || list.find(p => own(p) && p.config.InitCostumeInfoHead) || list.find(p => own(p) && /Head$/.test(p.name)) || list.find(p => p.config.InitCostumeInfoHead) || list.find(p => /Head$/.test(p.name)) || null;
   const refs = {};
@@ -974,7 +978,10 @@ function resolveSlots(parts, opts = {}) {
   const slots = {};
   if (body) slots.Body = { model: body.name, status: 'loaded', fix: null };
   const fix = k => body?.config['InitPartsFixInfo' + k] || FIX[k];
-  if (head) slots.Head = { model: head.name, status: 'loaded', fix: fix('Head') };
+  // The body carries one InitPartsFixInfoHead<Hat> file per hat (e.g. InitPartsFixInfoHeadMarioKing for MarioKingHead): the placement that fits that hat to this body's head.
+  // Mario 64's head is bigger than the regular one, so the plain InitPartsFixInfoHead (scale 1, no offset) leaves other hats too small and sunk into the head.
+  const headFix = n => { const f = n && body?.config['InitPartsFixInfoHead' + n.replace(/Head$/, '')]; return f ? { ...f, ModelSpaceTrans: true } : fix('Head'); };
+  if (head) slots.Head = { model: head.name, status: 'loaded', fix: headFix(head.name) };
   const replaced = new Set(); // models the body names but that a <Body minus Suit><Slot> file replaced (e.g. MarioSpaceSuitFace); not drawn as extras
   for (const k of ['Face', 'HandL', 'HandR', 'Eye']) {
     let name = refs[k];
@@ -1012,9 +1019,9 @@ function resolveSlots(parts, opts = {}) {
     if (used.has(p.name) || /Cap$/.test(p.name)) continue; // "...Cap" is the thrown Cappy, not something worn
     const suffix = ['Helmet', 'Face', 'HandL', 'HandR', 'Head'].find(k => p.name.endsWith(k));
     const own = Object.keys(body?.config || {}).find(k => k.startsWith('InitPartsFixInfo') && k.length > 16 && p.name.endsWith(k.slice(16)));
-    spare.push({ model: p.name, host: body?.name || head?.name || null, fix: own ? body.config[own] : suffix ? fix(suffix) : null });
+    spare.push({ model: p.name, host: body?.name || head?.name || null, fix: own ? body.config[own] : suffix === 'Head' ? headFix(p.name) : suffix ? fix(suffix) : null });
   }
-  return { slots, subs, spare, replaced: [...replaced], unused: list.filter(p => !used.has(p.name)).map(p => p.name) };
+  return { hat: opts.head || null, slots, subs, spare, replaced: [...replaced], unused: list.filter(p => !used.has(p.name)).map(p => p.name) };
 }
 
 const ROLE = { alb: 'albedo', nrm: 'normal', rgh: 'roughness', mtl: 'metalness', emm: 'emission', sss: 'sss', msk: 'mask', a0: 'albedo', n0: 'normal' };
@@ -1085,10 +1092,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 const scene=new THREE.Scene();
 scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),0.04).texture;
-const cam=new THREE.PerspectiveCamera(32,1,4,3000);
+const cam=new THREE.PerspectiveCamera(32,1,3,200000);
 const ctl=new OrbitControls(cam,canvas);
 const TARGET=new THREE.Vector3(0,78,0);
-ctl.target.copy(TARGET);ctl.enableDamping=true;ctl.minDistance=15;ctl.maxDistance=900;
+ctl.target.copy(TARGET);ctl.enableDamping=true;ctl.minDistance=5;ctl.maxDistance=Infinity;
 function view(v,close){const d=close?150:330,p={front:[0,0,d],back:[0,0,-d],side:[d,0,0],top:[0,d,0.01]}[v];const t=close?new THREE.Vector3(0,116,0):TARGET;cam.position.set(p[0],p[1]+t.y,p[2]);ctl.target.copy(t);ctl.update()}
 view('front');
 const key=new THREE.DirectionalLight(0xffffff,1.6);key.position.set(100,220,260);scene.add(key);
@@ -1102,19 +1109,35 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(800,800),new THREE.ShadowMat
 // ---- lighting looks. "Odyssey": bright, saturated, soft wrapped diffuse light, warm sky fill and a pale glow on the edges.
 //      "Studio": the original neutral key + blue rim under ACES tone mapping.
 const RIM={col:{value:new THREE.Color(0xcfeaff)},k:{value:0},S:{value:1}},GR={k:{value:0}};
+// ---- "Game shader math" look: the directional-light BRDF and tone curve of the game's own shaders
+//      (ShaderData: alLightingFunction.glsl / alDeferredShading.glsl / alHdrCompose.glsl), ported 1:1.
+//      TM holds the constants that live in the game's runtime parameters, not in the shader files.
+const TM={mode:{value:0},exp:{value:1.3},base:{value:Math.E},minR:{value:0},rimW:{value:1},rimP:{value:3}};
+{const g=THREE.ShaderChunk;
+ const swap=(a,b)=>{if(!g.lights_physical_pars_fragment.includes(a))console.warn('game BRDF anchor missing:',a.slice(0,60));g.lights_physical_pars_fragment=g.lights_physical_pars_fragment.replace(a,b)};
+ swap('void RE_Direct_Physical(', '#ifdef GAME_BRDF\n#ifndef WRAPK\n#define WRAPK 0.45\n#endif\nvec3 gameDirSpecular( const in vec3 L, const in vec3 V, const in vec3 N, const in PhysicalMaterial material, const in vec3 lightColor ) {\nfloat N_L = saturate( dot( N, L ) );\nvec3 H = normalize( L + V );\nfloat N_H = saturate( dot( N, H ) );\nfloat L_H = saturate( dot( L, H ) );\nfloat rough = saturate( material.roughness );\nfloat ry = mix( gMinRough, 1.0, rough );\nfloat alpha = ry * ry;\nfloat alpha2 = alpha * alpha;\nfloat denom = N_H * N_H * ( alpha2 - 1.0 ) + 1.0;\nfloat D = alpha2 / max( PI * denom * denom, 0.0005 );\nfloat F_b = pow( 1.0 - L_H, 5.0 );\nfloat k = alpha * 0.5;\nfloat k2 = k * k;\nfloat vis = abs( dot( N, V ) ) * N_L / ( L_H * L_H * ( 1.0 - k2 ) + k2 );\nvec3 F0 = mix( vec3( 0.04 ), gBase, gMetal );\nvec3 FV = F0 * ( ( 1.0 - F_b ) * vis ) + F_b * vis;\nfloat cavity = mix( 1.0 - rough * rough, 1.0, gMetal ) * 0.5;\nreturn mix( vec3( 1.0 ), gBase, gMetal ) * FV * ( N_L * D * cavity ) * lightColor;\n}\nvec3 gameDirDiffuse( const in vec3 L, const in vec3 N, const in PhysicalMaterial material, const in vec3 lightColor ) {\nvec3 F0 = mix( vec3( 0.04 ), gBase, gMetal );\nvec3 albedo = material.diffuseColor * ( vec3( 1.0 ) - F0 );\nfloat wrapNL = saturate( ( dot( N, L ) + WRAPK ) / ( 1.0 + WRAPK ) );\nreturn lightColor * albedo * ( wrapNL * RECIPROCAL_PI );\n}\n#endif\nvoid RE_Direct_Physical(');
+ swap('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',
+  '#ifdef GAME_BRDF\nreflectedLight.directSpecular += gameDirSpecular( directLight.direction, geometryViewDir, geometryNormal, material, directLight.color );\n#else\nreflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );\n#endif');
+ swap('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+  '#ifdef GAME_BRDF\nreflectedLight.directDiffuse += gameDirDiffuse( directLight.direction, geometryNormal, material, directLight.color );\n#else\nreflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n#endif');
+}
 THREE.ShaderChunk.lights_physical_pars_fragment=THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
- '#ifdef ODY_WRAP\nfloat dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 );\n#else\nfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n#endif');
+ '#ifdef ODY_WRAP\n#ifndef WRAPK\n#define WRAPK 0.45\n#endif\nfloat dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + WRAPK ) / ( 1.0 + WRAPK ) );\n#else\nfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n#endif');
 // soft shoulder: linear up to 0.7, then a gentle roll-off, so colours stay saturated instead of being desaturated by ACES
 THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{\s*return color;\s*\}/,
  'uniform float gradeAmt;\nvec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; vec3 o = max( color - 0.7, vec3( 0.0 ) ); vec3 t = min( color, vec3( 0.7 ) ) + 0.3 * ( vec3( 1.0 ) - exp( -o / 0.3 ) ); vec3 sg = pow( clamp( t, 0.0, 1.0 ), vec3( 1.0 / 2.2 ) ); sg = clamp( mat3(vec3(0.5721,-0.0575,0.0578),vec3(0.4962,1.0058,-0.1141),vec3(-0.3347,-0.1356,0.9520)) * sg + vec3( 0.2000,0.1034,0.0428 ), 0.0, 1.0 ); return mix( t, pow( sg, vec3( 2.2 ) ), gradeAmt ); }');
-const RIMPATCH=sh=>{sh.uniforms.rimCol=RIM.col;sh.uniforms.rimK=RIM.k;sh.uniforms.specS=RIM.S;sh.uniforms.gradeAmt=GR.k;
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 rimCol;\nuniform float rimK;\nuniform float specS;')
-   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n#ifdef GAME_MATTE\nmetalnessFactor=0.0;\n#endif').replace('#include <opaque_fragment>','#ifdef GAME_MATTE\noutgoingLight=mix(vec3(dot(outgoingLight,vec3(0.2126,0.7152,0.0722))),outgoingLight,0.88)*0.96+vec3(0.008);\n#endif\n#include <opaque_fragment>').replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n#ifdef SPECK\nreflectedLight.directSpecular*=float(SPECK)*specS*smoothstep(0.3,0.65,saturate(dot(normalize(normal),normalize(vViewPosition))));reflectedLight.indirectSpecular*=float(SPECI)*specS;\n#endif').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n#ifdef ODY_RIM\n{float rf=pow(1.0-saturate(dot(normalize(normal),normalize(vViewPosition))),3.0);totalEmissiveRadiance+=rimCol*rf*rimK;}\n#endif')};
+THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment
+ .replace('uniform float gradeAmt;','uniform float gradeAmt;\nuniform float tmMode;\nuniform float tmExp;\nuniform float tmBase;')
+ .replace('vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure;','vec3 CustomToneMapping( vec3 color ) { if ( tmMode > 0.5 ) { color *= tmExp; return ( tmMode < 1.5 ) ? vec3( 1.0 ) - exp( -color ) : vec3( 1.0 ) - pow( vec3( tmBase ), -color ); } color *= toneMappingExposure;');
+const RIMPATCH=sh=>{sh.uniforms.rimCol=RIM.col;sh.uniforms.rimK=RIM.k;sh.uniforms.specS=RIM.S;sh.uniforms.gradeAmt=GR.k;sh.uniforms.tmMode=TM.mode;sh.uniforms.tmExp=TM.exp;sh.uniforms.tmBase=TM.base;sh.uniforms.gMinRough=TM.minR;sh.uniforms.rimW=TM.rimW;sh.uniforms.rimP=TM.rimP;
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 rimCol;\nuniform float rimK;\nuniform float specS;\nuniform float rimW;\nuniform float rimP;\nuniform float gMinRough;\nfloat gMetal;\nvec3 gBase;')
+   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\ngMetal=metalnessFactor;gBase=diffuseColor.rgb;\n#ifdef GAME_MATTE\nmetalnessFactor=0.0;\n#endif').replace('#include <opaque_fragment>','#ifdef GAME_MATTE\noutgoingLight=mix(vec3(dot(outgoingLight,vec3(0.2126,0.7152,0.0722))),outgoingLight,0.88)*0.96+vec3(0.008);\n#endif\n#include <opaque_fragment>').replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n#ifdef SPECK\n#ifndef GAME_BRDF\nreflectedLight.directSpecular*=float(SPECK)*specS*smoothstep(0.3,0.65,saturate(dot(normalize(normal),normalize(vViewPosition))));reflectedLight.indirectSpecular*=float(SPECI)*specS;\n#else\nreflectedLight.indirectSpecular*=mix(float(SPECI),1.0,gMetal);\n#endif\n#endif').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n#ifdef ODY_RIM\n{\n#ifdef GAME_BRDF\nfloat rf=pow(clamp(rimW*(1.0-abs(normal.z)),0.0,1.0),rimP);\n#else\nfloat rf=pow(1.0-saturate(dot(normalize(normal),normalize(vViewPosition))),3.0);\n#endif\ntotalEmissiveRadiance+=rimCol*rf*rimK;}\n#endif')};
 const LOOKS={
+ exact:{tm:THREE.CustomToneMapping||THREE.LinearToneMapping,env:2,key:[2.4,0xfff0dc,[-126,150,227]],rim:[5,0xcfe9ff,[117,83,-263]],hemi:3.5,wrap:true,glow:0.1,expo:false,camLight:true,spec:1,grade:0,hc:[0xfff3e2,0xc09a88],exact:true,tmMode:1,exp:1.3,minr:0,rimw:1,rimp:3},
  game:{tm:THREE.CustomToneMapping||THREE.LinearToneMapping,env:2,key:[2.4,0xfff0dc,[-126,150,227]],rim:[5,0xcfe9ff,[117,83,-263]],hemi:3.5,wrap:true,glow:0.1,expo:false,camLight:true,spec:2,grade:0.05,hc:[0xfff3e2,0xc09a88]},
  odyssey:{tm:THREE.CustomToneMapping||THREE.LinearToneMapping,env:2,key:[2.4,0xfff0dc,[-126,150,227]],rim:[5,0xcfe9ff,[117,83,-263]],hemi:3.5,wrap:true,glow:0.1,expo:false,camLight:true,spec:2,grade:0.05,hc:[0xfff3e2,0xc09a88]},
  studio:{tm:THREE.ACESFilmicToneMapping,env:1,key:[1.6,0xffffff,[100,220,260]],rim:[.8,0x9db8ff,[-160,120,-220]],hemi:0,wrap:false,glow:0,expo:true}};
-let lookName='game',lightScale=1.05;const _lp=new THREE.Vector3();
+let lookName='exact',lightScale=1.05;const _lp=new THREE.Vector3();
 const U={};
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
 const ang=p=>[Math.round(Math.atan2(p[0],p[2])*180/Math.PI),Math.round(Math.atan2(p[1],Math.hypot(p[0],p[2]))*180/Math.PI)];
@@ -1123,13 +1146,15 @@ function lookMats(){
   const L=LOOKS[lookName];
   for(const [k,m] of Object.entries(mats)){const d=m.pbr.defines=m.pbr.defines||{};
     if(L.wrap)d.ODY_WRAP='';else delete d.ODY_WRAP;
+    if(L.wrap&&m.wrap!=null)d.WRAPK=Math.max(0,Math.min(2,m.wrap)).toFixed(3);else delete d.WRAPK; // the material's own wrap_coef from the model file
     if(L.camLight&&!m.noRim)d.ODY_RIM='';else delete d.ODY_RIM;
     delete d.GAME_MATTE;
     if(L.camLight){d.SPECK=/HairMT/.test(k)?'0.0':/^Eyes\//.test(k)?'1.0':'0.4';d.SPECI=/^Eyes\//.test(k)?'0.3':'0.0'}else{delete d.SPECK;delete d.SPECI}
+    if(L.exact)d.GAME_BRDF='';else delete d.GAME_BRDF; // exact look: direct specular is the game's own, unscaled; only the stand-in room reflections stay damped on non-metals
     m.pbr.needsUpdate=true;m.albedo.needsUpdate=true}}
 // every light value is user-editable; U holds the live values, a preset only fills them in
 function resetU(){const L=LOOKS[lookName],k=ang(L.key[2]),r=ang(L.rim[2]);
-  Object.assign(U,{follow:!!L.camLight,ki:L.key[0],kc:hex(L.key[1]),kaz:k[0],kel:k[1],ri:L.rim[0],rc:hex(L.rim[1]),raz:r[0],rel:r[1],hi:L.hemi,sky:hex(L.hc?L.hc[0]:0xfff3e2),gnd:hex(L.hc?L.hc[1]:0xe3a98a),env:L.env,glow:L.glow,spec:L.spec??1,grade:L.grade??0,sh:true,sop:0.25,srad:3});
+  Object.assign(U,{follow:!!L.camLight,ki:L.key[0],kc:hex(L.key[1]),kaz:k[0],kel:k[1],ri:L.rim[0],rc:hex(L.rim[1]),raz:r[0],rel:r[1],hi:L.hemi,sky:hex(L.hc?L.hc[0]:0xfff3e2),gnd:hex(L.hc?L.hc[1]:0xe3a98a),env:L.env,glow:L.glow,spec:L.spec??1,grade:L.grade??0,sh:true,sop:0.25,srad:3,tme:L.exp??1.3,minr:L.minr??0,rimw:L.rimw??1,rimp:L.rimp??3});
   syncUI();applyU()}
 function applyU(){const L=LOOKS[lookName],v=lightScale;
   renderer.toneMappingExposure=L.expo?v:1;
@@ -1137,6 +1162,7 @@ function applyU(){const L=LOOKS[lookName],v=lightScale;
   key.color.set(U.kc);key.intensity=U.ki*v;rim.color.set(U.rc);rim.intensity=U.ri*v;
   hemi.color.set(U.sky);hemi.groundColor.set(U.gnd);hemi.intensity=U.hi*v;
   RIM.k.value=U.glow;RIM.S.value=U.spec;GR.k.value=L.camLight?U.grade:0;
+  TM.mode.value=L.tmMode||0;TM.exp.value=U.tme;TM.minR.value=U.minr;TM.rimW.value=U.rimw;TM.rimP.value=U.rimp;
   key.castShadow=U.sh;ground.visible=U.sh;ground.material.opacity=U.sop;key.shadow.radius=U.srad}
 const CTL=[['h','Light position'],['follow','Lights follow the camera','check'],
  ['h','Key light'],['ki','Intensity',0,6,.05],['kc','Color','color'],['kaz','Direction (left / right)',-180,180,1],['kel','Height',-90,90,1],
@@ -1144,7 +1170,8 @@ const CTL=[['h','Light position'],['follow','Lights follow the camera','check'],
  ['h','Ambient fill'],['hi','Intensity',0,8,.05],['sky','Sky colour','color'],['gnd','Ground colour','color'],
  ['h','Surface'],['env','Environment reflections',0,2,.05],['glow','Edge glow',0,2,.05],['spec','Specular',0,2,.05],
  ['h','Shadows'],['sh','Shadows on','check'],['sop','Ground shadow strength',0,1,.05],['srad','Shadow softness',0,10,.25],
- ['h','Colour'],['grade','Match-screenshot colour grade',0,1,.05]];
+ ['h','Colour'],['grade','Match-screenshot colour grade',0,1,.05],
+ ['h','Game-exact constants (only the "Game shader math" preset)'],['tme','Exposure before tone curve',0.2,4,0.05],['minr','Min roughness (uMinRoughnessGGX)',0,0.5,0.01],['rimw','Rim width (uRimWidth)',0,4,0.05],['rimp','Rim power (uRimPow)',0.5,8,0.05]];
 const LC={};
 function buildLC(){const box=$('lc');
   for(const c of CTL){
@@ -1723,8 +1750,12 @@ function ofWorld(bones){const w=[];
 function ofLocal(fix){ // LocalTrans * LocalRotate (degrees, Z*Y*X) * LocalScale
   const m=new THREE.Matrix4();if(!fix)return m;
   const t=fix.LocalTrans||{X:0,Y:0,Z:0},r=fix.LocalRotate||{X:0,Y:0,Z:0},sc=fix.UseLocalScale&&fix.LocalScale||{X:1,Y:1,Z:1},R=Math.PI/180;
-  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r.X*R,r.Y*R,r.Z*R,'ZYX'));
-  return m.compose(new THREE.Vector3(t.X,t.Y,t.Z),q,new THREE.Vector3(sc.X,sc.Y,sc.Z))}
+  // per-hat files: X and Z are both pitches here (Y is 270, so they turn about the same axis). The files were tuned so that they ADD (e.g. X -21.6 with Z 203, X 7.9 with Z 172),
+  // which means the Z offset from 180 turns the opposite way to what a plain Z*Y*X Euler does; mirror it (Z -> 360 - Z) so the tilt matches the game.
+  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r.X*R,r.Y*R,(fix.ModelSpaceTrans?360-r.Z:r.Z)*R,'ZYX'));
+  const tv=new THREE.Vector3(t.X,t.Y,t.Z);
+  if(fix.ModelSpaceTrans)tv.applyQuaternion(q); // per-hat files: the offsets are in the hat's own axes (X sideways, Y up, Z forward), not the head joint's (X forward, Y down, Z sideways)
+  return m.compose(tv,q,new THREE.Vector3(sc.X,sc.Y,sc.Z))}
 const ofPlace=fix=>fix&&fix.JointName in DI?new THREE.Matrix4().copy(bindW[DI[fix.JointName]]).multiply(ofLocal(fix)):ofLocal(fix);
 // The body's InitPartsFitting.byml says which body joints each joint of a skirt, cape or hem follows (the game aims them at those joints).
 // Returned as {partJoint -> [[viewer joint, weight]...]}, weights normalised, so the cloth can be skinned to the legs instead of staying at the waist.
@@ -1866,7 +1897,7 @@ function ofMaterial(key,mesh,kind,cache,seam){
   const flat=new THREE.MeshBasicMaterial({color,side});if(p.map)flat.map=p.map;if(cut){flat.alphaTest=cut;flat.alphaMap=p.alphaMap}if(face==='none')flat.visible=false;
   if(glass){flat.transparent=true;flat.opacity=p.opacity;flat.depthWrite=false}
   if(seam){p.onBeforeCompile=function FACEPBR(sh){RIMPATCH(sh);SEAMPATCH(sh)};flat.onBeforeCompile=function FACEFLAT(sh){SEAMPATCH(sh)}}else p.onBeforeCompile=RIMPATCH;
-  mats[key]={pbr:p,albedo:flat,def:{},noRim:kind==='Face'||glass};OF.mats.push(key)}
+  mats[key]={pbr:p,albedo:flat,def:{},noRim:kind==='Face'||glass,wrap:info.params.wrap_coef?.[0]};OF.mats.push(key)}
 function ofGallery(label,c){const b=document.createElement('button'),url=c.toDataURL('image/png'),im=document.createElement('img');im.src=url;im.alt=label;b.append(im,label);
   b.onclick=()=>{$('bigimg').src=url;$('bigimg').alt=label;$('bigcap').textContent=label;$('big').style.display='flex'};$('texs').append(b);OF.btns.push(b)}
 function ofRefresh(){apply();upd();lookMats();stats();AN.dirty=true} // lookMats, not applyLook: keeps the user's light settings
@@ -1896,7 +1927,7 @@ async function loadOutfitFiles(list,opts){
     const unpacked=await Promise.all(files.map(async f=>{try{const u=await SZS.inflate(new Uint8Array(await f.arrayBuffer()));SMO.openSzs(u);return u}catch(e){return null}}));
     files.forEach((f,i)=>{if(unpacked[i])data[f.name]=unpacked[i];else bad.push(f.name)});
     await new Promise(r=>setTimeout(r,30));
-    const o=SMO.loadOutfit(data,opts||{}),capOv=!!(opts&&opts.head&&o.slots.Head&&o.slots.Head.model===opts.head);
+    const o=SMO.loadOutfit(data,opts||{}),capOv=!!(o.hat&&o.slots.Head&&o.slots.Head.model===o.hat);
     const faceSwapped=!!(o.replaced&&o.replaced.length&&o.slots.Face&&o.slots.Face.status==='loaded'); // MarioSpaceFace is the face; the regular (…SuitFace) eyeball goes with it
     const use=[],placed=new Map();VJ.length=0;
     const add=(model,kind,at,off)=>{placed.set(model,at);use.push({p:o.parts[model],kind,at,off})};
@@ -1908,9 +1939,15 @@ async function loadOutfitFiles(list,opts){
     // 64 and 64 Metal default to the head archive's own CapHair under the cap (Cap + CapHair on; the head's plain Hair and the separate <Body>Hair model off).
     const bodyCfg=o.slots.Body&&o.parts[o.slots.Body.model].config.InitCostumeInfoBody||{},
       capHair64=!capOv&&/^Mario64(Metal)?$/.test(o.slots.Body?.model||'')&&!!(o.slots.Head&&o.parts[o.slots.Head.model].meshes.some(m=>m.name.split('__')[0]==='CapHair')),
-      hideHair=!!bodyCfg.IsHideHeadHair&&!capOv&&!capHair64,bodyHair=o.slots.Body&&bodyCfg.IsUseBodyHair&&!capOv?o.slots.Body.model+'Hair':null;
+      hideHair=!!bodyCfg.IsHideHeadHair&&!capOv&&!capHair64,bodyHair=o.slots.Body&&bodyCfg.IsUseBodyHair?o.slots.Body.model+'Hair':null,
+      bodyHeadName=o.slots.Body?o.slots.Body.model+'Head':null,
+      // another hat on a body-hair outfit (Mario 64): the body's own head archive supplies the hair (its CapHair, same as under Mario 64's own cap); the hat file's hair is hidden
+      capHairSrc=capOv&&bodyCfg.IsUseBodyHair&&bodyHeadName&&o.parts[bodyHeadName]?.meshes.some(m=>m.name.split('__')[0]==='CapHair')?bodyHeadName:null,
+      hatBodyHair=capOv&&!!capHairSrc;
+    if(capHairSrc){
+      add(capHairSrc,'Hair',{place:ofPlace(o.parts[o.slots.Body.model].config.InitPartsFixInfoHead||{JointName:'Head',LocalRotate:{X:0,Y:270,Z:180}}),drive:'Head'},false)}
     for(const s of o.spare)if(!placed.has(s.model)){
-      if(bodyHair&&s.model===bodyHair&&o.slots.Head)add(s.model,'Hair',ofAttach(o,{...s,fix:o.slots.Head.fix},placed),capHair64);
+      if(bodyHair&&s.model===bodyHair&&o.slots.Head)add(s.model,'Hair',ofAttach(o,{...s,fix:o.slots.Head.fix},placed),capHair64||!!capHairSrc);
       else add(s.model,/Helmet$/.test(s.model)?'Helmet':/Face$/.test(s.model)?'Face':'Extra',ofAttach(o,s,placed),true)}
     if(!use.length)throw new Error('No body, head, face or hand model found. Select the model archives together with their texture archives.');
     ofClear();
@@ -1941,7 +1978,7 @@ async function loadOutfitFiles(list,opts){
           if(!t.texture){if(!(builtin&&OFBUILTIN.some(([re])=>re.test(t.name))))missing.add(t.name);continue}
           const c=ofImage(t.texture,cache);if(c&&!shown.has(t.texture)){shown.add(t.texture);ofGallery(t.name,c)}}
         const eyeSw=faceSwapped&&kind==='Face'&&/Eyeball/i.test(short(mesh)); // swapped face: its own eyeball off, the replaced face's eyeball on
-        const visible=eyeSw?(off?o.replaced.includes(p.name):false)&&!(bone&&!(bone.flags&1)):!off&&!(bone&&!(bone.flags&1))&&!(kind==='Eye'&&LIDSHELL.test(short(mesh))&&!(faceSwapped&&/^Eyelid(Left|Right)$/i.test(short(mesh))))&&!(kind==='Face'&&OF.ownEyes&&!OF.origEyes&&/Eyeball/i.test(short(mesh)))&&!(short(mesh)==='Hair'&&names.includes('CapHair'))&&!(hideHair&&kind==='Head'&&/^(Hair|CapHair)$/.test(short(mesh)));
+        const visible=eyeSw?(off?o.replaced.includes(p.name):false)&&!(bone&&!(bone.flags&1)):!off&&!(bone&&!(bone.flags&1))&&!(kind==='Eye'&&LIDSHELL.test(short(mesh))&&!(faceSwapped&&/^Eyelid(Left|Right)$/i.test(short(mesh))))&&!(kind==='Face'&&OF.ownEyes&&!OF.origEyes&&/Eyeball/i.test(short(mesh)))&&!(short(mesh)==='Hair'&&names.includes('CapHair'))&&!((hideHair||hatBodyHair)&&kind==='Head'&&/^(Hair|CapHair)$/.test(short(mesh)))&&!(capHairSrc&&p.name===capHairSrc&&short(mesh)!=='CapHair');
         const geo=new THREE.BufferGeometry();
         geo.setAttribute('position',new THREE.BufferAttribute(g.pos.slice(),3));geo.setAttribute('normal',new THREE.BufferAttribute(g.nrm.slice(),3));
         geo.setAttribute('uv',new THREE.BufferAttribute(g.uv,2));geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(g.nv*3),3));geo.setIndex(new THREE.BufferAttribute(g.idx,1));
@@ -1985,6 +2022,27 @@ addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e
 addEventListener('drop',e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();$('oflist').value='';$('capsel').value='';loadOutfitFiles(e.dataTransfer.files)});
 window.__outfit={load:loadOutfitFiles,state:OF,items};
 
+
+// ---- smooth wheel zoom (exponential, eased toward a goal distance)
+const ZOOM={goal:null,last:0,tl:performance.now()};
+addEventListener('wheel',e=>{
+  if(e.target!==canvas)return;          // the crop box forwards its wheel events to the canvas, so those arrive here too
+  e.preventDefault();e.stopImmediatePropagation();
+  const d=cam.position.distanceTo(ctl.target);
+  if(ZOOM.goal===null){ZOOM.goal=d;ZOOM.last=d}
+  const px=e.deltaMode===1?e.deltaY*33:e.deltaMode===2?e.deltaY*400:e.deltaY;
+  ZOOM.goal=Math.min(150000,Math.max(ctl.minDistance,ZOOM.goal*Math.exp(Math.max(-300,Math.min(300,px))*0.0018)));
+},{capture:true,passive:false});
+const _zo=new THREE.Vector3();
+function smoothZoom(){
+  const now=performance.now(),dt=Math.min(.1,(now-ZOOM.tl)/1000);ZOOM.tl=now;
+  if(ZOOM.goal===null)return;
+  _zo.copy(cam.position).sub(ctl.target);const d=_zo.length();
+  if(Math.abs(d-ZOOM.last)>.5+d*.002||d<1e-6){ZOOM.goal=null;return} // something else moved the camera (view buttons, pinch, Frame all)
+  let nd=d+(ZOOM.goal-d)*(1-Math.exp(-dt*10));
+  if(Math.abs(ZOOM.goal-nd)<nd*.0005){nd=ZOOM.goal;ZOOM.goal=null}
+  cam.position.copy(ctl.target).addScaledVector(_zo.setLength(nd),1);ZOOM.last=nd}
+
 // ===================== Outfits folder =====================
 // The list shows what is in the "outfits" folder next to this page. A web page cannot read a folder by itself, so it asks, in order:
 // the server's folder listing, GitHub (on *.github.io sites), then outfits/outfits.json (written by make_outfit_list.py).
@@ -2022,12 +2080,14 @@ async function loadChosen(){
   $('oflist').disabled=$('capsel').disabled=true;ofNote('Downloading '+outfitLabel(base)+(swap?' + '+outfitLabel(cap)+' cap':'')+'…');
   try{
     let queue=[...FOLDER.groups.get(base)];
-    if(swap)queue=queue.filter(n=>n!==base+'Head.szs'); // the body's own head/cap is replaced
+    // the body's own head/cap is replaced; Mario 64 keeps its head archive loaded (not worn) because its CapHair is the hair under every other cap
+    const dropHead=swap&&!/^Mario64(Metal)?$/.test(base);
+    if(dropHead)queue=queue.filter(n=>n!==base+'Head.szs');
     const got=new Map();
     if(swap)for(const n of [cap+'Head.szs',cap+'HeadTexture.szs'])if(FOLDER.files.includes(n))queue.push(n);
     while(queue.length){const batch=[...new Set(queue.splice(0))].filter(n=>!got.has(n));
       for(const f of await Promise.all(batch.map(folderFetch))){got.set(f.name,f);
-        for(const n of await outfitNeeds(f))if(FOLDER.files.includes(n)&&!got.has(n)&&!(swap&&n===base+'Head.szs'))queue.push(n)}}
+        for(const n of await outfitNeeds(f))if(FOLDER.files.includes(n)&&!got.has(n)&&!(dropHead&&n===base+'Head.szs'))queue.push(n)}}
     // Outfits with no head archive of their own (MarioUnderwear) have no hair either: borrow Mario's own head (it holds Hair/CapHair and the cap), plus its texture pack.
     // Mario Bone is left alone on purpose: it is a skull with its own face.
     if(!swap&&base!=='MarioBone'&&![...got.keys()].some(n=>n===base+'Head.szs'))
@@ -2292,7 +2352,7 @@ const MM=(()=>{
   function make(group,primary,name){
     const h=new THREE.Object3D();h.rotation.order='YXZ';h.position.copy(PIV);scene.add(h);
     const hit=new THREE.Mesh(hitGeo,hitMat);hit.position.y=75;hit.userData.hit=true;group.add(hit);
-    const inst={n:nextN++,name,h,group,hit,primary,proxies:new Map(),s:1,cfg:{base:'',cap:'',anim:'',speed:1,playing:true},mode:'linked',own:null};list.push(inst);return inst}
+    const inst={n:nextN++,name,h,group,hit,primary,proxies:new Map(),s:1,vis:true,cfg:{base:'',cap:'',anim:'',speed:1,playing:true},mode:'linked',own:null};list.push(inst);return inst}
   const primary=make(root,true,'Mario 1');
 
   // ---- linked Marios: proxies of Mario 1's meshes
@@ -2362,12 +2422,13 @@ const MM=(()=>{
   // ---- outfits for a Mario: load it into the viewer, copy it, then put Mario 1's own outfit back
   async function gather(base,cap){ // the files of an outfit (and cap), exactly as the Outfit tab picks them
     const swap=!!cap&&cap!==base;let queue=[...FOLDER.groups.get(base)];
-    if(swap)queue=queue.filter(n=>n!==base+'Head.szs');
+    const dropHead=swap&&!/^Mario64(Metal)?$/.test(base);
+    if(dropHead)queue=queue.filter(n=>n!==base+'Head.szs');
     const got=new Map();
     if(swap)for(const n of [cap+'Head.szs',cap+'HeadTexture.szs'])if(FOLDER.files.includes(n))queue.push(n);
     while(queue.length){const batch=[...new Set(queue.splice(0))].filter(n=>!got.has(n));
       for(const f of await Promise.all(batch.map(folderFetch))){got.set(f.name,f);
-        for(const n of await outfitNeeds(f))if(FOLDER.files.includes(n)&&!got.has(n)&&!(swap&&n===base+'Head.szs'))queue.push(n)}}
+        for(const n of await outfitNeeds(f))if(FOLDER.files.includes(n)&&!got.has(n)&&!(dropHead&&n===base+'Head.szs'))queue.push(n)}}
     if(!swap&&base!=='MarioBone'&&![...got.keys()].some(n=>n===base+'Head.szs'))
       for(const n of ['MarioHead.szs','MarioHeadTexture.szs'])if(FOLDER.files.includes(n)&&!got.has(n))got.set(n,await folderFetch(n));
     return{files:[...got.values()],opts:swap?{head:cap+'Head'}:{}}}
@@ -2452,13 +2513,13 @@ const MM=(()=>{
   canvas.addEventListener('pointerup',e=>{
     const d=down;down=null;if(!d||d.g||e.button!==0||tc.dragging||Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)return;
     const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
-    ray.setFromCamera(ndc,cam);const hit=ray.intersectObjects(list.map(i=>i.hit),false)[0];
+    ray.setFromCamera(ndc,cam);const hit=ray.intersectObjects(list.filter(i=>i.vis).map(i=>i.hit),false)[0];
     select(hit?list.find(i=>i.hit===hit.object):null)});
   addEventListener('keydown',e=>{
     const t=e.target,tag=t&&t.tagName;if(e.ctrlKey||e.metaKey||e.altKey||tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
     if(!sel)return;
     const k=e.key.toLowerCase();
-    if(k==='w')setTool('translate');else if(k==='e')setTool('rotate');else if(k==='r')setTool('scale');
+    if(k==='h')setVis(sel,!sel.vis);else if(k==='w')setTool('translate');else if(k==='e')setTool('rotate');else if(k==='r')setTool('scale');
     else if((e.key==='Delete'||e.key==='Backspace')&&!sel.primary){e.preventDefault();remove(sel)}
     else if(k==='escape')select(null)});
 
@@ -2505,10 +2566,15 @@ const MM=(()=>{
   setInterval(()=>{if(sel&&!sel.primary&&!busy){const a=fillOpts.a,k=fillOpts.k;fillOpts();if(a!==fillOpts.a||k!==fillOpts.k)ownUI()}},800);
 
   function ui2(){
-    const box=$('mmList');box.replaceChildren(...list.map(i=>{const b=document.createElement('button');b.textContent=i.name;b.setAttribute('aria-pressed',String(i===sel));b.onclick=()=>select(i===sel?null:i);return b}));
+    const box=$('mmList');box.replaceChildren(...list.map(i=>{const b=document.createElement('button');b.textContent=i.name+(i.vis?'':' (hidden)');b.style.opacity=i.vis?'':'.5';b.setAttribute('aria-pressed',String(i===sel));b.onclick=()=>select(i===sel?null:i);return b}));
     $('mmCount').textContent=list.length+' of '+MAX;$('mmAdd').disabled=list.length>=MAX;
     $('mmDup').disabled=!sel||list.length>=MAX;$('mmDel').disabled=!sel||sel.primary;$('mmReset').disabled=!sel;$('mmFocus').disabled=!sel;
+    $('mmVis').disabled=!sel;$('mmVis').checked=sel?sel.vis:true;$('mmSolo').disabled=!sel;$('mmShowAll').disabled=list.every(i=>i.vis);
     $('mmFrame').disabled=$('mmLine').disabled=$('mmGrid').disabled=$('mmCircle').disabled=list.length<2}
+    function setVis(i,on){if(!i)return;i.vis=on;refresh()}
+  $('mmVis').onchange=e=>setVis(sel,e.target.checked);
+  $('mmShowAll').onclick=()=>{list.forEach(i=>i.vis=true);refresh()};
+  $('mmSolo').onclick=()=>{if(!sel)return;list.forEach(i=>i.vis=i===sel);refresh()};
   function refresh(){ui2();sliders();ownUI()}
   $('mmAdd').onclick=()=>add(null);$('mmDup').onclick=()=>add(sel);$('mmDel').onclick=()=>remove(sel);
   $('mmReset').onclick=()=>{if(sel){const p=sel.h.position;setUpright(sel,p.x,p.z);refresh()}};
@@ -2523,20 +2589,21 @@ const MM=(()=>{
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,big=1;
     for(const i of list){
       i.h.updateMatrix();i.group.matrix.copy(i.h.matrix).multiply(tmpM.makeTranslation(-PIV.x,-PIV.y,-PIV.z));i.group.matrixWorldNeedsUpdate=true;
-      if(!i.primary&&!busy){if(i.mode==='own')tickOwn(i,dt);else syncProxies(i)}
+      i.group.visible=i.vis&&!(i.primary&&busy);
+      if(!i.primary&&!busy&&i.vis){if(i.mode==='own')tickOwn(i,dt);else syncProxies(i)}
       const p=i.h.position;x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);big=Math.max(big,i.s)}
     skel.matrix.copy(root.matrix);skel.matrixWorldNeedsUpdate=true;
     const cx=(x0+x1)/2,cz=(z0+z1)/2,R=Math.max(130,Math.hypot(x1-x0,z1-z0)/2+110*big);
     key.target.position.set(cx,78,cz);ground.position.x=cx;ground.position.z=cz;
     if(Math.abs(R-shR)>.5){shR=R;const sc=key.shadow.camera;sc.left=-R;sc.right=R;sc.top=R;sc.bottom=-R;sc.updateProjectionMatrix()}
     const hide=stage.classList.contains('shooting')||REC.busy;
-    tc.visible=tc.enabled=!!sel&&gizmoOn&&!hide;
-    ring.visible=!!sel&&!hide;
+    tc.visible=tc.enabled=!!sel&&sel.vis&&gizmoOn&&!hide;
+    ring.visible=!!sel&&sel.vis&&!hide;
     if(sel){tmpQ.copy(sel.h.quaternion);tmpV.copy(PIV).multiplyScalar(sel.s).applyQuaternion(tmpQ);
       ring.position.set(sel.h.position.x-tmpV.x,.4,sel.h.position.z-tmpV.z);ring.scale.setScalar(sel.s)}}
   return{tick,add,select,list}})();
 
-renderer.setAnimationLoop(()=>{animTick();ctl.update();MM.tick();
+renderer.setAnimationLoop(()=>{animTick();ctl.update();smoothZoom();MM.tick();
   {const D=300,R=Math.PI/180,pl=(az,el)=>{const c=Math.cos(el*R);_lp.set(c*Math.sin(az*R)*D,Math.sin(el*R)*D,c*Math.cos(az*R)*D);if(U.follow)_lp.applyQuaternion(cam.quaternion);return _lp};
    key.position.copy(pl(U.kaz,U.kel)).add(key.target.position);rim.position.copy(pl(U.raz,U.rel))}
   renderer.render(scene,cam)});
